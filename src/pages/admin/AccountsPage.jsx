@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  UserPlus, KeyRound, Lock, Unlock, Trash2, Loader2, ShieldCheck, GraduationCap, Users, Search, Copy,
+  UserPlus, KeyRound, Lock, Unlock, Trash2, Loader2, ShieldCheck, GraduationCap, Users, Search, Copy, FileUp,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, initials } from '@/lib/utils';
@@ -9,6 +9,7 @@ import { Card, Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Label } from '@/components/ui/input';
 import { Modal, useToast, ConfirmDialog, Tabs } from '@/components/ui/feedback';
+import ImportAccountsModal from '@/components/ImportAccountsModal';
 import { useAuth } from '@/context/AuthContext';
 
 const ROLE_META = {
@@ -20,16 +21,24 @@ const ROLE_META = {
 export default function AccountsPageAdmin() {
   const { user: me } = useAuth();
   const toast = useToast();
-  const [data, setData] = useState({ rows: [], counts: {} });
+  const [data, setData] = useState({ rows: [], counts: {}, classes: [] });
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('all');
+  const [classFilter, setClassFilter] = useState('');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null); // 'add' | {acc}
+  const [impOpen, setImpOpen] = useState(false);
   const [confirmDel, setConfirmDel] = useState(null);
+  const [confirmBulk, setConfirmBulk] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
   const [pwModal, setPwModal] = useState(null);
 
   async function load() {
-    try { setData(await api('/api/admin/accounts')); }
+    try {
+      const res = await api('/api/admin/accounts');
+      setData(res);
+      setSelected((prev) => new Set([...prev].filter((id) => res.rows.some((r) => r.id === id && r.id !== me.id))));
+    }
     catch (e) { toast(e.message, 'error'); }
     finally { setLoading(false); }
   }
@@ -69,21 +78,60 @@ export default function AccountsPageAdmin() {
       toast('Đã xoá tài khoản', 'warn'); await load();
     } catch (e) { toast(e.message, 'error'); }
   }
+  async function bulkDel() {
+    const ids = [...selected].filter((id) => id !== me.id);
+    if (ids.length === 0) return;
+    try {
+      const r = await api('/api/admin/accounts/bulk-delete', { method: 'POST', body: { ids } });
+      toast(`Đã xoá ${r.deleted} tài khoản`, 'warn');
+      setSelected(new Set());
+      await load();
+    } catch (e) { toast(e.message, 'error'); }
+  }
   function copy(text) {
     navigator.clipboard?.writeText(text).then(() => toast('Đã sao chép'), () => toast('Không sao chép được', 'error'));
   }
 
-  const rows = data.rows.filter((r) => {
+  const rows = useMemo(() => data.rows.filter((r) => {
     if (tab !== 'all' && r.role !== tab) return false;
-    const s = `${r.username} ${r.full_name} ${r.student_id || ''}`.toLowerCase();
+    if (classFilter && !(r.class_ids || []).includes(classFilter)) return false;
+    const s = `${r.username} ${r.full_name} ${r.student_id || ''} ${(r.class_ids || []).join(' ')}`.toLowerCase();
     return s.includes(q.toLowerCase().trim());
-  });
+  }), [data.rows, tab, classFilter, q]);
+
+  const selectableRows = rows.filter((r) => r.id !== me.id);
+  const allChecked = selectableRows.length > 0 && selectableRows.every((r) => selected.has(r.id));
+  const selectedIds = [...selected].filter((id) => id !== me.id);
+
+  function toggleOne(id) {
+    if (id === me.id) return;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll(val) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (val) selectableRows.forEach((r) => next.add(r.id));
+      else selectableRows.forEach((r) => next.delete(r.id));
+      return next;
+    });
+  }
 
   return (
     <>
       <PageHeader title="Quản lý tài khoản"
-        subtitle="Cấp tài khoản cho quản trị viên, giáo viên và sinh viên; khoá/mở và đặt lại mật khẩu"
-        actions={<Button onClick={() => setOpen('add')}><UserPlus /> Cấp tài khoản mới</Button>} />
+        subtitle="Cấp tài khoản lẻ hoặc tải lên danh sách; xoá theo ô tích chọn hoặc cả lớp"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImpOpen(true)}><FileUp /> Cấp từ file</Button>
+            <Button onClick={() => setOpen('add')}><UserPlus /> Cấp tài khoản mới</Button>
+          </div>
+        } />
 
       <Tabs value={tab} onChange={setTab} className="mb-3"
         items={[
@@ -93,17 +141,56 @@ export default function AccountsPageAdmin() {
           { value: 'student', label: 'Sinh viên', badge: data.counts.student || 0 },
         ]} />
 
-      <div className="relative mb-3 max-w-xs">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-        <Input placeholder="Tìm tên, tài khoản, mã SV…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] max-w-xs flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+          <Input placeholder="Tìm tên, tài khoản, mã SV…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+        </div>
+        {(data.classes || []).length > 0 && (
+          <Select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="w-56">
+            <option value="">Tất cả lớp</option>
+            {data.classes.map((c) => (
+              <option key={c.id} value={c.id}>{c.id} — {c.name}</option>
+            ))}
+          </Select>
+        )}
+        {classFilter && selectableRows.length > 0 && (
+          <Button size="sm" variant="outline" onClick={() => toggleAll(true)}>
+            Chọn cả lớp ({selectableRows.length})
+          </Button>
+        )}
       </div>
+
+      {selectedIds.length > 0 && (
+        <Card className="mb-3 flex flex-wrap items-center justify-between gap-3 border-red-200 bg-red-50/60 px-4 py-2.5">
+          <p className="text-sm font-medium text-red-900">
+            Đã chọn <b>{selectedIds.length}</b> tài khoản
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Bỏ chọn</Button>
+            <Button size="sm" variant="danger" onClick={() => setConfirmBulk(true)}>
+              <Trash2 /> Xoá đã chọn ({selectedIds.length})
+            </Button>
+          </div>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         {loading ? <div className="grid place-items-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div> : (
           <div className="scrollbar-thin overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="bg-green-50 text-xs font-semibold text-green-800">
-                <th className="px-4 py-2.5 text-left">Tên đăng nhập</th>
+                <th className="w-10 px-3 py-2.5 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allChecked}
+                    disabled={selectableRows.length === 0}
+                    onChange={(e) => toggleAll(e.target.checked)}
+                    aria-label="Chọn tất cả"
+                    className="size-4 rounded border-gray-300 accent-green-600"
+                  />
+                </th>
+                <th className="px-3 py-2.5 text-left">Tên đăng nhập</th>
                 <th className="px-3 py-2.5 text-left">Họ tên</th>
                 <th className="px-3 py-2.5 text-center">Vai trò</th>
                 <th className="px-3 py-2.5 text-center">Trạng thái</th>
@@ -114,9 +201,20 @@ export default function AccountsPageAdmin() {
                   const meta = ROLE_META[r.role];
                   const Icon = meta.icon;
                   const isMe = r.id === me.id;
+                  const isChecked = selected.has(r.id);
                   return (
-                    <tr key={r.id} className="border-t border-gray-100">
-                      <td className="px-4 py-3">
+                    <tr key={r.id} className={cn('border-t border-gray-100', isChecked && 'bg-red-50/40')}>
+                      <td className="px-3 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={isMe}
+                          onChange={() => toggleOne(r.id)}
+                          aria-label={`Chọn ${r.username}`}
+                          className="size-4 rounded border-gray-300 accent-green-600 disabled:opacity-35"
+                        />
+                      </td>
+                      <td className="px-3 py-3">
                         <code className="rounded bg-gray-50 px-1.5 py-0.5 font-mono text-xs">{r.username}</code>
                         {isMe && <Badge variant="blue" className="ml-1.5">Bạn</Badge>}
                       </td>
@@ -125,7 +223,11 @@ export default function AccountsPageAdmin() {
                           <span className="grid size-7 place-items-center rounded-full bg-green-100 text-[10px] font-bold text-green-800">{initials(r.full_name)}</span>
                           <div>
                             <div className="font-semibold text-gray-900">{r.full_name}</div>
-                            {r.role === 'student' && <div className="text-[11px] text-gray-400">{r.student_id} · {r.enroll_count} lớp</div>}
+                            {r.role === 'student' && (
+                              <div className="text-[11px] text-gray-400">
+                                {r.student_id} · {r.class_ids?.length ? r.class_ids.join(', ') : `${r.enroll_count} lớp`}
+                              </div>
+                            )}
                             {r.role === 'teacher' && <div className="text-[11px] text-gray-400">{r.class_count} lớp phụ trách</div>}
                           </div>
                         </div>
@@ -146,7 +248,7 @@ export default function AccountsPageAdmin() {
                             {r.status === 'active' ? <><Lock /> Khoá</> : <><Unlock /> Mở</>}
                           </Button>
                           <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600" onClick={() => setConfirmDel(r)}
-                            disabled={isMe || r.role === 'student'} title={r.role === 'student' ? 'Xoá trong tab Tài khoản SV của lớp' : ''}>
+                            disabled={isMe} aria-label="Xoá tài khoản">
                             <Trash2 />
                           </Button>
                         </div>
@@ -154,7 +256,7 @@ export default function AccountsPageAdmin() {
                     </tr>
                   );
                 })}
-                {rows.length === 0 && <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-gray-500">Không có tài khoản phù hợp.</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-gray-500">Không có tài khoản phù hợp.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -162,6 +264,8 @@ export default function AccountsPageAdmin() {
       </Card>
 
       <AccountModal key={open === 'add' ? 'add' : open?.acc?.id} mode={open} onClose={() => setOpen(null)} onCreate={create} onUpdate={update} onResetPw={resetPw} />
+
+      <ImportAccountsModal open={impOpen} onClose={() => setImpOpen(false)} classes={data.classes || []} onDone={load} />
 
       <Modal open={Boolean(pwModal)} onClose={() => setPwModal(null)} title="Mật khẩu đã đặt" width="sm"
         footer={<Button onClick={() => setPwModal(null)}>Đóng</Button>}>
@@ -174,6 +278,10 @@ export default function AccountsPageAdmin() {
       <ConfirmDialog open={Boolean(confirmDel)} danger confirmText="Xoá tài khoản" title="Xoá tài khoản?"
         message={confirmDel ? `Xoá tài khoản “${confirmDel.username}” (${confirmDel.full_name})?` : ''}
         onConfirm={() => del(confirmDel)} onClose={() => setConfirmDel(null)} />
+
+      <ConfirmDialog open={confirmBulk} danger confirmText={`Xoá ${selectedIds.length} tài khoản`} title="Xoá các tài khoản đã chọn?"
+        message={`Bạn sắp xoá vĩnh viễn ${selectedIds.length} tài khoản đã tích chọn. Hành động này không thể hoàn tác.`}
+        onConfirm={bulkDel} onClose={() => setConfirmBulk(false)} />
     </>
   );
 }

@@ -537,11 +537,16 @@ route('GET', '/api/admin/accounts', async ({ user, query }) => {
   const role = ['admin', 'teacher', 'student'].includes(query.role) ? query.role : null;
   const rows = qa(`SELECT u.id,u.username,u.full_name,u.role,u.student_id,u.status,u.created_at,
       (SELECT COUNT(*) FROM classes c WHERE c.teacher_id=u.id) AS class_count,
-      (SELECT COUNT(*) FROM enrollments e WHERE e.student_id=u.student_id) AS enroll_count
+      (SELECT COUNT(*) FROM enrollments e WHERE e.student_id=u.student_id) AS enroll_count,
+      (SELECT GROUP_CONCAT(e.class_id, ',') FROM enrollments e WHERE e.student_id=u.student_id) AS class_ids
       FROM users u ${role ? 'WHERE u.role=?' : ''} ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'teacher' THEN 1 ELSE 2 END, u.id`,
-    ...(role ? [role] : []));
+    ...(role ? [role] : [])).map((r) => ({
+      ...r,
+      class_ids: r.class_ids ? String(r.class_ids).split(',').filter(Boolean) : [],
+    }));
   const counts = Object.fromEntries(qa(`SELECT role, COUNT(*) AS n FROM users GROUP BY role`).map((r) => [r.role, r.n]));
-  return { rows, counts };
+  const classes = qa('SELECT id, name FROM classes ORDER BY id');
+  return { rows, counts, classes };
 });
 
 route('PUT', '/api/admin/accounts/:id', async ({ user, params, body }) => {
@@ -568,10 +573,74 @@ route('DELETE', '/api/admin/accounts/:id', async ({ user, params }) => {
   const acc = q1('SELECT * FROM users WHERE id=?', Number(params.id));
   assert(acc, 'Không tìm thấy tài khoản');
   assert(acc.id !== user.id, 'Không thể xoá tài khoản đang đăng nhập');
-  assert(acc.role !== 'student', 'Xoá tài khoản sinh viên trong tab “Tài khoản SV” của lớp học');
   run('DELETE FROM users WHERE id=?', acc.id);
   audit(user.id, 'delete_account', acc.username);
   return { ok: true };
+});
+
+route('POST', '/api/admin/accounts/bulk-delete', async ({ user, body }) => {
+  assert(user.role === 'admin', 'Chỉ quản trị viên mới có quyền xoá hàng loạt', 403);
+  const ids = Array.isArray(body?.ids) ? [...new Set(body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+  assert(ids.length > 0, 'Chưa chọn tài khoản cần xoá');
+  let deleted = 0, skipped = 0;
+  db.exec('BEGIN');
+  try {
+    for (const id of ids) {
+      if (id === user.id) { skipped++; continue; }
+      const r = run('DELETE FROM users WHERE id=?', id);
+      if (r.changes) deleted++; else skipped++;
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  audit(user.id, 'bulk_delete_accounts', `${deleted} tài khoản`, skipped ? `Bỏ qua ${skipped}` : null);
+  return { ok: true, deleted, skipped };
+});
+
+route('POST', '/api/admin/accounts/bulk-create', async ({ user, body }) => {
+  assert(user.role === 'admin', 'Chỉ quản trị viên mới có quyền cấp tài khoản hàng loạt', 403);
+  const items = Array.isArray(body?.accounts) ? body.accounts : [];
+  assert(items.length > 0, 'Danh sách tài khoản trống');
+  assert(items.length <= 500, 'Tối đa 500 tài khoản mỗi lần tải lên');
+  const defRole = ['admin', 'teacher', 'student'].includes(body?.defaultRole) ? body.defaultRole : 'teacher';
+  const defPwRaw = String(body?.defaultPassword || process.env.STUDENT_PASSWORD || '123456');
+  assert(defPwRaw.length >= 6, 'Mật khẩu mặc định phải có ít nhất 6 ký tự');
+  const mapRole = (raw) => {
+    const s = String(raw || '').toLowerCase().normalize('NFC').trim();
+    if (!s) return defRole;
+    if (/admin|quản trị|quan tri|qt/.test(s)) return 'admin';
+    if (/teacher|giáo viên|giao vien|giảng viên|giang vien|\bgv\b/.test(s)) return 'teacher';
+    if (/student|sinh viên|sinh vien|học viên|hoc vien|\bsv\b/.test(s)) return 'student';
+    return defRole;
+  };
+  let created = 0, skipped = 0;
+  const errors = [];
+  db.exec('BEGIN');
+  try {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i] || {};
+      const username = String(it.username || '').trim();
+      const fullName = String(it.full_name || '').trim();
+      const role = mapRole(it.role);
+      const pw = it.password && String(it.password).trim() ? String(it.password).trim() : defPwRaw;
+      const studentId = role === 'student' ? String(it.student_id || username).trim() : null;
+      const classId = it.class_id ? String(it.class_id).trim().toUpperCase() : '';
+      if (!username || !fullName) { skipped++; errors.push(`Dòng ${i + 1}: thiếu tên đăng nhập hoặc họ tên`); continue; }
+      if (pw.length < 6) { skipped++; errors.push(`${username}: mật khẩu dưới 6 ký tự`); continue; }
+      if (q1('SELECT 1 AS x FROM users WHERE username=?', username)) { skipped++; errors.push(`${username}: tên đăng nhập đã tồn tại`); continue; }
+      if (role === 'student') {
+        if (q1('SELECT 1 AS x FROM users WHERE student_id=?', studentId)) { skipped++; errors.push(`${username}: mã SV đã có tài khoản`); continue; }
+        const clsExists = classId && q1('SELECT id FROM classes WHERE id=?', classId);
+        run('INSERT OR IGNORE INTO students(id,full_name,class_code) VALUES(?,?,?)', studentId, fullName, clsExists ? classId : 'CHUA_XEP_LOP');
+        if (clsExists) run('INSERT OR IGNORE INTO enrollments(student_id,class_id) VALUES(?,?)', studentId, classId);
+      }
+      run('INSERT INTO users(username,password_hash,role,full_name,student_id) VALUES(?,?,?,?,?)',
+        username, hashPassword(pw), role, fullName, studentId);
+      created++;
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  audit(user.id, 'bulk_create_accounts', `${created} tạo mới`, skipped ? `Bỏ qua ${skipped}` : null);
+  return { ok: true, created, skipped, errors, defaultPassword: defPwRaw };
 });
 
 route('GET', '/api/admin/teachers', async ({ user }) => {
@@ -764,12 +833,42 @@ route('DELETE', '/api/classes/:id', async ({ user, params }) => {
   return { ok: true };
 });
 
+route('POST', '/api/classes/bulk-delete', async ({ user, body }) => {
+  assert(user.role === 'admin', 'Chỉ quản trị viên mới có quyền xoá lớp hoặc tài khoản lớp', 403);
+  const ids = Array.isArray(body?.ids) ? [...new Set(body.ids.map((x) => String(x || '').trim()).filter(Boolean))] : [];
+  assert(ids.length > 0, 'Chưa chọn lớp nào');
+  const mode = body?.mode === 'accounts' ? 'accounts' : 'classes';
+  let deletedClasses = 0, deletedAccounts = 0;
+  db.exec('BEGIN');
+  try {
+    if (mode === 'accounts') {
+      for (const cid of ids) {
+        const r = run(`DELETE FROM users WHERE role='student' AND student_id IN (SELECT student_id FROM enrollments WHERE class_id=?)`, cid);
+        deletedAccounts += r.changes || 0;
+      }
+    } else {
+      for (const cid of ids) {
+        const r = run('DELETE FROM classes WHERE id=?', cid);
+        deletedClasses += r.changes || 0;
+      }
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  if (mode === 'accounts') {
+    audit(user.id, 'bulk_delete_class_accounts', ids.join(', '), `${deletedAccounts} tài khoản SV`);
+  } else {
+    audit(user.id, 'bulk_delete_classes', ids.join(', '), `${deletedClasses} lớp`);
+  }
+  return { ok: true, mode, deletedClasses, deletedAccounts };
+});
+
 /* --- Danh mục --- */
 route('GET', '/api/classes', async ({ user }) => {
   assert(user.role !== 'student', 'Không có quyền', 403);
   const base = `SELECT c.*, u.full_name AS teacher,
        (SELECT COUNT(*) FROM enrollments e WHERE e.class_id=c.id) AS student_count,
-       (SELECT COUNT(*) FROM sessions s WHERE s.class_id=c.id) AS session_count
+       (SELECT COUNT(*) FROM sessions s WHERE s.class_id=c.id) AS session_count,
+       (SELECT COUNT(*) FROM users us JOIN enrollments e ON e.student_id=us.student_id WHERE e.class_id=c.id AND us.role='student') AS account_count
        FROM classes c LEFT JOIN users u ON u.id=c.teacher_id`;
   const rows = user.role === 'admin'
     ? qa(`${base} ORDER BY c.id`)
@@ -1034,6 +1133,30 @@ route('POST', '/api/classes/:id/accounts', async ({ user, params, body }) => {
   }
   audit(user.id, 'create_student_accounts', params.id, `${created} tạo mới`);
   return { ok: true, created, exists, defaultPassword: defPw };
+});
+
+route('POST', '/api/classes/:id/accounts/delete', async ({ user, params, body }) => {
+  assert(user.role === 'admin', 'Chỉ quản trị viên mới có quyền xoá tài khoản sinh viên', 403);
+  assert(q1('SELECT id FROM classes WHERE id=?', params.id), 'Không tìm thấy lớp', 404);
+  const studentIds = Array.isArray(body?.student_ids)
+    ? [...new Set(body.student_ids.map((x) => String(x || '').trim()).filter(Boolean))]
+    : [];
+  let deleted = 0;
+  db.exec('BEGIN');
+  try {
+    if (studentIds.length > 0) {
+      for (const sid of studentIds) {
+        const r = run(`DELETE FROM users WHERE role='student' AND student_id=? AND student_id IN (SELECT student_id FROM enrollments WHERE class_id=?)`, sid, params.id);
+        deleted += r.changes || 0;
+      }
+    } else {
+      const r = run(`DELETE FROM users WHERE role='student' AND student_id IN (SELECT student_id FROM enrollments WHERE class_id=?)`, params.id);
+      deleted = r.changes || 0;
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  audit(user.id, 'delete_class_accounts', params.id, `${deleted} tài khoản SV`);
+  return { ok: true, deleted };
 });
 
 route('POST', '/api/students/:id/reset-password', async ({ user, params, body }) => {

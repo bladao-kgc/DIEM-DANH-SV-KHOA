@@ -1,22 +1,58 @@
 import { useState } from 'react';
-import { KeyRound, UserPlus, Lock, Unlock, Copy, ShieldCheck, Trash2, CheckCircle2, FileUp } from 'lucide-react';
+import { KeyRound, UserPlus, Lock, Unlock, Copy, ShieldCheck, Trash2, CheckCircle2, FileUp, UserX } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, Badge } from '@/components/ui/card';
 import { Modal, useToast, ConfirmDialog } from '@/components/ui/feedback';
 import ImportStudentsModal from '@/components/ImportStudentsModal';
+import { useAuth } from '@/context/AuthContext';
 
 export default function AccountsTab({ data, reload }) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const toast = useToast();
   const [created, setCreated] = useState(null);
   const [busy, setBusy] = useState(false);
   const [pwModal, setPwModal] = useState(null);
   const [confirmDel, setConfirmDel] = useState(null);
+  const [confirmDelAccs, setConfirmDelAccs] = useState(null); // 'selected' | 'all'
+  const [selected, setSelected] = useState(() => new Set());
   const [impOpen, setImpOpen] = useState(false);
 
   const students = data.students;
   const noAccount = students.filter((s) => !s.username);
+  const withAccount = students.filter((s) => Boolean(s.username));
+  const selectedIds = withAccount.filter((s) => selected.has(s.id)).map((s) => s.id);
+  const allChecked = withAccount.length > 0 && selectedIds.length === withAccount.length;
+
+  function toggleOne(id) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll(val) {
+    setSelected(val ? new Set(withAccount.map((s) => s.id)) : new Set());
+  }
+
+  async function deleteAccounts(mode) {
+    setBusy(true);
+    try {
+      const student_ids = mode === 'selected' ? selectedIds : undefined;
+      const r = await api(`/api/classes/${data.class.id}/accounts/delete`, {
+        method: 'POST',
+        body: { student_ids },
+      });
+      toast(`Đã xoá ${r.deleted} tài khoản sinh viên`, 'warn');
+      setSelected(new Set());
+      await reload();
+    } catch (e) { toast(e.message, 'error'); }
+    finally { setBusy(false); }
+  }
 
   async function createAll() {
     setBusy(true);
@@ -75,8 +111,33 @@ export default function AccountsTab({ data, reload }) {
           <Button size="sm" onClick={createAll} disabled={busy || noAccount.length === 0}>
             <UserPlus /> Cấp tài khoản ({noAccount.length})
           </Button>
+          {isAdmin && withAccount.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-red-300 text-red-600 hover:bg-red-50"
+              disabled={busy}
+              onClick={() => setConfirmDelAccs('all')}
+            >
+              <UserX /> Xoá TK cả lớp ({withAccount.length})
+            </Button>
+          )}
         </div>
       </Card>
+
+      {isAdmin && selectedIds.length > 0 && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-red-200 bg-red-50/60 px-4 py-2.5">
+          <p className="text-sm font-medium text-red-900">
+            Đã chọn <b>{selectedIds.length}</b> tài khoản sinh viên
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Bỏ chọn</Button>
+            <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirmDelAccs('selected')}>
+              <Trash2 /> Xoá tài khoản đã chọn ({selectedIds.length})
+            </Button>
+          </div>
+        </Card>
+      )}
 
       <ImportStudentsModal open={impOpen} onClose={() => setImpOpen(false)} classId={data.class.id} onDone={reload} />
 
@@ -92,6 +153,18 @@ export default function AccountsTab({ data, reload }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-green-50 text-xs font-semibold text-green-800">
+                {isAdmin && (
+                  <th className="w-10 px-3 py-2.5 text-center">
+                    <input
+                      type="checkbox"
+                      checked={allChecked}
+                      disabled={withAccount.length === 0}
+                      onChange={(e) => toggleAll(e.target.checked)}
+                      aria-label="Chọn tất cả tài khoản SV"
+                      className="size-4 rounded border-gray-300 accent-green-600"
+                    />
+                  </th>
+                )}
                 <th className="px-4 py-2.5 text-left">Sinh viên</th>
                 <th className="px-3 py-2.5 text-left">Ngày sinh</th>
                 <th className="px-3 py-2.5 text-left">Tài khoản</th>
@@ -103,8 +176,21 @@ export default function AccountsTab({ data, reload }) {
               {students.map((st) => {
                 const hasAcc = Boolean(st.username);
                 const locked = st.account_status === 'locked';
+                const checked = selected.has(st.id);
                 return (
-                  <tr key={st.id} className="border-t border-gray-100">
+                  <tr key={st.id} className={cn('border-t border-gray-100', checked && 'bg-red-50/40')}>
+                    {isAdmin && (
+                      <td className="px-3 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!hasAcc}
+                          onChange={() => toggleOne(st.id)}
+                          aria-label={`Chọn ${st.full_name}`}
+                          className="size-4 rounded border-gray-300 accent-green-600 disabled:opacity-30"
+                        />
+                      </td>
+                    )}
                     <td className="px-4 py-2.5">
                       <div className="font-semibold text-gray-900">{st.full_name}</div>
                       <div className="tabular text-[11px] text-gray-400">{st.id}</div>
@@ -154,6 +240,18 @@ export default function AccountsTab({ data, reload }) {
       <ConfirmDialog open={Boolean(confirmDel)} danger confirmText="Xoá khỏi lớp" title="Xoá sinh viên khỏi lớp?"
         message={confirmDel ? `Xoá ${confirmDel.full_name} khỏi lớp này? Điểm danh và điểm vẫn được lưu.` : ''}
         onConfirm={() => removeStudent(confirmDel)} onClose={() => setConfirmDel(null)} />
+
+      <ConfirmDialog
+        open={Boolean(confirmDelAccs)}
+        danger
+        confirmText={confirmDelAccs === 'all' ? 'Xoá TK cả lớp' : `Xoá ${selectedIds.length} TK`}
+        title={confirmDelAccs === 'all' ? 'Xoá tài khoản sinh viên cả lớp?' : 'Xoá các tài khoản sinh viên đã chọn?'}
+        message={confirmDelAccs === 'all'
+          ? `Xoá toàn bộ ${withAccount.length} tài khoản đăng nhập sinh viên trong lớp ${data.class.name}. Dữ liệu điểm danh và điểm vẫn được giữ nguyên.`
+          : `Xoá ${selectedIds.length} tài khoản sinh viên đã tích chọn. Dữ liệu điểm danh và điểm vẫn được giữ nguyên.`}
+        onConfirm={() => deleteAccounts(confirmDelAccs)}
+        onClose={() => setConfirmDelAccs(null)}
+      />
     </div>
   );
 }

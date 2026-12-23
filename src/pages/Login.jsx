@@ -207,26 +207,30 @@ export default function Login() {
       {/* Thẻ đăng nhập trung tâm chia 2 cột */}
       <div className="relative z-10 grid w-full max-w-[960px] overflow-hidden rounded-2xl bg-white shadow-[0_24px_70px_-15px_rgba(10,60,72,0.28)] ring-1 ring-black/5 lg:grid-cols-[1.22fr_1fr]">
         {/* Cột trái — Giới thiệu Khoa Cơ khí - Xây dựng, Trường Cao đẳng An Giang */}
-        <aside className="relative flex min-h-[290px] flex-col justify-center overflow-hidden px-7 py-10 text-white sm:px-10 sm:py-12 lg:min-h-[540px] lg:px-12">
+        <aside className="relative flex min-h-[340px] flex-col items-center justify-center overflow-hidden px-7 py-12 text-center text-white sm:px-10 sm:py-14 lg:min-h-[540px] lg:px-12 lg:py-14">
           <LeftPanelArt />
 
-          <div className="relative z-10 max-w-md">
-            <div className="mb-5 inline-flex items-center gap-2.5 rounded-full bg-white/18 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-white ring-1 ring-white/30 backdrop-blur-[2px]">
-              <GraduationCap className="size-4 shrink-0" />
+          <div className="relative z-10 flex w-full max-w-[420px] flex-col items-center gap-6">
+            <div className="inline-flex items-center justify-center gap-2.5 rounded-full bg-white/22 px-6 py-2.5 text-sm font-extrabold uppercase tracking-[0.07em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.12)] ring-1 ring-white/40 backdrop-blur-[3px] sm:text-base">
+              <GraduationCap className="size-5 shrink-0 sm:size-[22px]" />
               <span>Trường Cao đẳng An Giang</span>
             </div>
 
-            <h1 className="text-3xl font-extrabold leading-tight tracking-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:text-[2.15rem]">
-              Khoa Cơ khí - Xây dựng
-            </h1>
+            <div className="flex flex-col items-center">
+              <h1 className="text-2xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:text-[1.9rem]">
+                Khoa Cơ khí - Xây dựng
+              </h1>
 
-            <p className="mt-3 text-lg font-bold leading-snug text-[#f7fcca] drop-shadow-[0_1px_6px_rgba(0,0,0,0.16)] sm:text-xl">
-              Theo dõi điểm danh và chuyên cần của sinh viên
-            </p>
+              <span aria-hidden="true" className="my-4 h-1 w-14 rounded-full bg-[#f7fcca]/85 shadow-sm" />
 
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.15)] sm:text-[15px]">
-              Chào mừng quay trở lại! Hệ thống hỗ trợ quản lý buổi học, điểm danh, điểm tác phong và kết quả kiểm tra trực tuyến.
-            </p>
+              <p className="text-balance text-lg font-extrabold uppercase leading-snug tracking-[0.03em] text-[#f7fcca] drop-shadow-[0_2px_8px_rgba(0,0,0,0.2)] sm:text-[1.32rem]">
+                Theo dõi điểm danh và chuyên cần của sinh viên
+              </p>
+
+              <p className="mt-4 max-w-[360px] text-balance text-sm leading-relaxed text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.16)] sm:text-[15px]">
+                Chào mừng quay trở lại! Hệ thống hỗ trợ quản lý buổi học, điểm danh, điểm tác phong và kết quả kiểm tra trực tuyến.
+              </p>
+            </div>
           </div>
         </aside>
 
