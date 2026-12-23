@@ -6,7 +6,6 @@ import ClassesPage from '@/pages/ClassesPage';
 import ClassDetailPage from '@/pages/class/ClassDetailPage';
 import StudentPage from '@/pages/StudentPage';
 import DashboardPage from '@/pages/admin/DashboardPage';
-import TeachersPage from '@/pages/admin/TeachersPage';
 import AccountsPageAdmin from '@/pages/admin/AccountsPage';
 import SettingsPage from '@/pages/admin/SettingsPage';
 import AuditPage from '@/pages/admin/AuditPage';
@@ -40,7 +39,6 @@ export default function App() {
   let content;
   if (seg === 'class' && param) content = <ClassDetailPage classId={param} onBack={() => navigate('classes')} />;
   else if (seg === 'classes') content = <ClassesPage onOpenClass={openClass} />;
-  else if (seg === 'teachers' && user.role === 'admin') content = <TeachersPage />;
   else if (seg === 'accounts' && user.role === 'admin') content = <AccountsPageAdmin />;
   else if (seg === 'settings' && user.role === 'admin') content = <SettingsPage />;
   else if (seg === 'audit' && user.role === 'admin') content = <AuditPage />;

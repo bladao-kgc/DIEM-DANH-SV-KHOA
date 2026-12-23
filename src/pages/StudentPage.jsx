@@ -189,7 +189,7 @@ const Row = ({ label, value, tone, bold }) => (
 );
 
 function AttendanceHistory({ sessions, maxPct }) {
-  if (sessions.length === 0) return <Card><EmptyState icon={CalendarDays} title="Chưa có buổi học" /></Card>;
+  if (sessions.length === 0) return <Card><EmptyState icon={CalendarDays} title="Chưa có buổi học nào diễn ra">Các buổi học chưa đến ngày sẽ tự động hiển thị khi đến ngày học.</EmptyState></Card>;
   const list = [...sessions].sort((a, b) => (b.date + b.start_h).localeCompare(a.date + a.start_h));
   return (
     <Card className="overflow-hidden">

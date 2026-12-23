@@ -220,6 +220,7 @@ function loadJwtSecret() {
 }
 let jwtSecret = loadJwtSecret();
 
+const STUDENT_HASH = hashPassword(process.env.STUDENT_PASSWORD || '123456');
 const TEACHER_HASH = hashPassword(TEACHER_PASSWORD);
 const ADMIN_HASH = hashPassword(ADMIN_PASSWORD);
 
@@ -294,10 +295,24 @@ function examTypesConfig() {
   ];
 }
 
+/* Ngày hôm nay theo múi giờ Việt Nam (YYYY-MM-DD) */
+function todayVN() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
 /* Tính điểm tác phong cho 1 SV trong 1 lớp */
-function studentClassStats(classId, studentId) {
-  const sessions = qa('SELECT id FROM sessions WHERE class_id=?', classId);
-  const recs = qa('SELECT r.session_id, r.status FROM records r JOIN sessions s ON s.id=r.session_id WHERE s.class_id=? AND r.student_id=?', classId, studentId);
+function studentClassStats(classId, studentId, opts = {}) {
+  const upToDate = opts.upToDate || null;
+  const sessions = upToDate
+    ? qa('SELECT id FROM sessions WHERE class_id=? AND date<=?', classId, upToDate)
+    : qa('SELECT id FROM sessions WHERE class_id=?', classId);
+  const recs = upToDate
+    ? qa('SELECT r.session_id, r.status FROM records r JOIN sessions s ON s.id=r.session_id WHERE s.class_id=? AND r.student_id=? AND s.date<=?', classId, studentId, upToDate)
+    : qa('SELECT r.session_id, r.status FROM records r JOIN sessions s ON s.id=r.session_id WHERE s.class_id=? AND r.student_id=?', classId, studentId);
   const recMap = new Map(recs.map((r) => [r.session_id, r.status]));
   const total = sessions.length;
   let absent = 0, absentNoPerm = 0, absentPerm = 0, exempt = 0, late = 0;
@@ -308,7 +323,12 @@ function studentClassStats(classId, studentId) {
     else if (st === 'exempt') exempt++;
     else if (st === 'late') late++;
   }
-  const ded = qa('SELECT type, SUM(amount) AS sum, COUNT(*) AS cnt FROM deductions WHERE class_id=? AND student_id=? GROUP BY type', classId, studentId);
+  const ded = upToDate
+    ? qa(`SELECT d.type, SUM(d.amount) AS sum, COUNT(*) AS cnt
+          FROM deductions d LEFT JOIN sessions s ON s.id=d.session_id
+          WHERE d.class_id=? AND d.student_id=? AND (s.date IS NULL OR s.date<=?)
+          GROUP BY d.type`, classId, studentId, upToDate)
+    : qa('SELECT type, SUM(amount) AS sum, COUNT(*) AS cnt FROM deductions WHERE class_id=? AND student_id=? GROUP BY type', classId, studentId);
   const dedMap = {};
   for (const d of ded) dedMap[d.type] = { sum: round1(d.sum || 0), cnt: d.cnt };
   const penalty = round1(ded.reduce((a, d) => a + (d.sum || 0), 0));
@@ -328,6 +348,7 @@ function studentClassStats(classId, studentId) {
 
 function attendancePolicyStatus(stats, maxPct) {
   if (!maxPct) return { level: 'ok', label: 'Theo dõi' };
+  if (!stats.totalSessions) return { level: 'ok', label: 'Chưa có buổi học' };
   const ratio = stats.absences / stats.totalSessions;
   const limit = maxPct / 100;
   if (ratio >= limit) return { level: 'bad', label: 'Vượt quá - Không đủ điều kiện thi' };
@@ -505,8 +526,9 @@ route('GET', '/api/student/overview', async ({ user }) => {
   const classes = qa(`SELECT c.*, u.full_name AS teacher FROM classes c
      LEFT JOIN users u ON u.id=c.teacher_id
      JOIN enrollments e ON e.class_id=c.id WHERE e.student_id=? ORDER BY c.id`, user.student_id);
+  const today = todayVN();
   const rows = classes.map((c) => {
-    const stats = studentClassStats(c.id, user.student_id);
+    const stats = studentClassStats(c.id, user.student_id, { upToDate: today });
     const policy = attendancePolicyStatus(stats, maxPct);
     const exams = qa('SELECT id,code,name,max_score,exam_type,weight,exam_date FROM exams WHERE class_id=? ORDER BY sort_order,id', c.id);
     const scores = qa('SELECT exam_id,score,note FROM exam_scores WHERE student_id=?', user.student_id);
@@ -522,13 +544,13 @@ route('GET', '/api/student/overview', async ({ user }) => {
     const subjectScore = weightTotal ? round2(weightedSum / weightTotal) : null;
     const sessionRows = qa(`SELECT s.id,s.date,s.start_h,s.end_h,s.periods, COALESCE(r.status,'present') AS status, r.note, r.updated_at
         FROM sessions s LEFT JOIN records r ON r.session_id=s.id AND r.student_id=?
-        WHERE s.class_id=? ORDER BY s.date, s.start_h`, user.student_id, c.id);
+        WHERE s.class_id=? AND s.date<=? ORDER BY s.date, s.start_h`, user.student_id, c.id, today);
     const ded = qa(`SELECT d.id,d.type,d.amount,d.note,d.created_at,s.date AS session_date
         FROM deductions d LEFT JOIN sessions s ON s.id=d.session_id
-        WHERE d.class_id=? AND d.student_id=? ORDER BY d.created_at DESC`, c.id, user.student_id);
+        WHERE d.class_id=? AND d.student_id=? AND (s.date IS NULL OR s.date<=?) ORDER BY d.created_at DESC`, c.id, user.student_id, today);
     return { class: c, stats, policy, exams: examRows, subjectScore, sessions: sessionRows, deductions: ded };
   });
-  return { student, classes: rows, maxPct, codes: CODES, examTypes: examTypesConfig() };
+  return { student, classes: rows, maxPct, codes: CODES, examTypes: examTypesConfig(), today };
 });
 
 /* --- Admin --- */
@@ -695,9 +717,40 @@ route('DELETE', '/api/admin/teachers/:id', async ({ user, params }) => {
   return { ok: true };
 });
 
+const DEFAULT_BRANDING = {
+  school_name: 'Trường Cao đẳng An Giang',
+  department_name: 'Khoa Cơ khí - Xây dựng',
+  app_name: 'Theo dõi điểm danh và chuyên cần của sinh viên',
+  login_intro: 'Chào mừng quay trở lại! Hệ thống hỗ trợ quản lý buổi học, điểm danh, điểm tác phong và kết quả kiểm tra trực tuyến.',
+};
+
+function getBranding() {
+  const row = q1('SELECT value FROM config WHERE key=?', 'branding');
+  if (row) {
+    try {
+      const parsed = JSON.parse(row.value);
+      return {
+        school_name: String(parsed?.school_name || '').trim() || DEFAULT_BRANDING.school_name,
+        department_name: String(parsed?.department_name || '').trim() || DEFAULT_BRANDING.department_name,
+        app_name: String(parsed?.app_name || '').trim() || DEFAULT_BRANDING.app_name,
+        login_intro: String(parsed?.login_intro || '').trim() || DEFAULT_BRANDING.login_intro,
+      };
+    } catch { /* bỏ qua */ }
+  }
+  return { ...DEFAULT_BRANDING };
+}
+
+route('GET', '/api/public/branding', async () => {
+  return { branding: getBranding() };
+}, { public: true });
+
 route('GET', '/api/admin/settings', async ({ user }) => {
   assert(user.role === 'admin', 'Không có quyền', 403);
-  return { absence_warning_pct: Number(getSetting('absence_warning_pct', '20')), exam_types: examTypesConfig() };
+  return {
+    absence_warning_pct: Number(getSetting('absence_warning_pct', '20')),
+    exam_types: examTypesConfig(),
+    branding: getBranding(),
+  };
 });
 
 route('PUT', '/api/admin/settings', async ({ user, body }) => {
@@ -711,8 +764,17 @@ route('PUT', '/api/admin/settings', async ({ user, body }) => {
     const clean = body.exam_types.filter((t) => t && t.key).map((t) => ({ key: t.key, name: String(t.name), weight: Number(t.weight) || 0 }));
     run('INSERT OR REPLACE INTO config(key,value) VALUES(?,?)', 'exam_types', JSON.stringify(clean));
   }
+  if (body.branding && typeof body.branding === 'object') {
+    const next = {
+      school_name: String(body.branding.school_name || '').trim().slice(0, 120) || DEFAULT_BRANDING.school_name,
+      department_name: String(body.branding.department_name || '').trim().slice(0, 120) || DEFAULT_BRANDING.department_name,
+      app_name: String(body.branding.app_name || '').trim().slice(0, 160) || DEFAULT_BRANDING.app_name,
+      login_intro: String(body.branding.login_intro || '').trim().slice(0, 400) || DEFAULT_BRANDING.login_intro,
+    };
+    run('INSERT OR REPLACE INTO config(key,value) VALUES(?,?)', 'branding', JSON.stringify(next));
+  }
   audit(user.id, 'update_settings');
-  return { ok: true };
+  return { ok: true, branding: getBranding() };
 });
 
 route('GET', '/api/admin/audit', async ({ user }) => {
@@ -1365,7 +1427,7 @@ process.on('uncaughtException', (e) => console.error('uncaught', e));
 process.on('unhandledRejection', (e) => console.error('unhandled', e));
 
 server.listen(PORT, HOST, async () => {
-  console.log(`\n  ✅ Web điểm danh & chấm điểm đang chạy`);
+  console.log(`\n  ✅ Theo dõi điểm danh và chuyên cần của sinh viên — Khoa Cơ khí - Xây dựng`);
   console.log(`  ➜  http://localhost:${PORT}`);
   if (lockedDefaultAdminBy) {
     console.log(`  🔒 Tài khoản "admin" mặc định đã tự khoá (đã có quản trị: ${lockedDefaultAdminBy})`);

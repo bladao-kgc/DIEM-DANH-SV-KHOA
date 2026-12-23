@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Save, Loader2, Settings, Download, Plus, Trash2, ShieldCheck, RotateCcw, Clock } from 'lucide-react';
+import { Save, Loader2, Settings, Download, Plus, Trash2, ShieldCheck, RotateCcw, Clock, GraduationCap } from 'lucide-react';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/AppShell';
 import { Card, Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { useToast, ConfirmDialog } from '@/components/ui/feedback';
+import { useAuth, DEFAULT_BRANDING } from '@/context/AuthContext';
 
 function fmtSize(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -18,10 +19,12 @@ function fmtTime(iso) {
 }
 
 export default function SettingsPage() {
+  const { refreshBranding } = useAuth();
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [pct, setPct] = useState(20);
   const [types, setTypes] = useState([]);
+  const [branding, setBranding] = useState(DEFAULT_BRANDING);
   const [busy, setBusy] = useState(false);
   const [bk, setBk] = useState({ rows: [], config: null });
   const [restoreTarget, setRestoreTarget] = useState(null);
@@ -38,6 +41,7 @@ export default function SettingsPage() {
         const r = await api('/api/admin/settings');
         setPct(r.absence_warning_pct);
         setTypes(r.exam_types);
+        if (r.branding) setBranding(r.branding);
         await loadBackups();
       } catch (e) { toast(e.message, 'error'); }
       finally { setLoading(false); }
@@ -47,7 +51,11 @@ export default function SettingsPage() {
   async function save() {
     setBusy(true);
     try {
-      await api('/api/admin/settings', { method: 'PUT', body: { absence_warning_pct: Number(pct), exam_types: types } });
+      await api('/api/admin/settings', {
+        method: 'PUT',
+        body: { absence_warning_pct: Number(pct), exam_types: types, branding },
+      });
+      await refreshBranding();
       toast('Đã lưu cấu hình');
     } catch (e) { toast(e.message, 'error'); }
     finally { setBusy(false); }
@@ -82,6 +90,49 @@ export default function SettingsPage() {
         actions={<Button onClick={save} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Save />} Lưu cấu hình</Button>} />
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="p-5 lg:col-span-2">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+            <GraduationCap className="size-4 text-green-600" /> Tên phần mềm, tên khoa &amp; trang đăng nhập
+          </h3>
+          <p className="mt-1 text-xs text-gray-500">Thông tin này hiển thị đồng bộ trên màn hình đăng nhập, thanh bên và tiêu đề trình duyệt.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label required>Tên trường</Label>
+              <Input
+                value={branding.school_name}
+                onChange={(e) => setBranding((b) => ({ ...b, school_name: e.target.value }))}
+                placeholder="Trường Cao đẳng An Giang"
+              />
+            </div>
+            <div>
+              <Label required>Tên khoa / đơn vị</Label>
+              <Input
+                value={branding.department_name}
+                onChange={(e) => setBranding((b) => ({ ...b, department_name: e.target.value }))}
+                placeholder="Khoa Cơ khí - Xây dựng"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label required>Tên phần mềm</Label>
+              <Input
+                value={branding.app_name}
+                onChange={(e) => setBranding((b) => ({ ...b, app_name: e.target.value }))}
+                placeholder="Theo dõi điểm danh và chuyên cần của sinh viên"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label>Nội dung giới thiệu trang đăng nhập</Label>
+              <textarea
+                rows={3}
+                value={branding.login_intro}
+                onChange={(e) => setBranding((b) => ({ ...b, login_intro: e.target.value }))}
+                placeholder="Chào mừng quay trở lại! Hệ thống hỗ trợ quản lý buổi học, điểm danh..."
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/20"
+              />
+            </div>
+          </div>
+        </Card>
+
         <Card className="p-5">
           <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900"><Settings className="size-4 text-green-600" /> Quy định chuyên cần</h3>
           <p className="mt-1 text-xs text-gray-500">Sinh viên vượt quá tỷ lệ vắng này sẽ bị đánh dấu cảnh báo đỏ (không đủ điều kiện dự thi).</p>

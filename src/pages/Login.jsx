@@ -127,7 +127,7 @@ function LeftPanelArt() {
 }
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, branding } = useAuth();
   const [role, setRole] = useState('teacher');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -213,22 +213,22 @@ export default function Login() {
           <div className="relative z-10 flex w-full max-w-[420px] flex-col items-center gap-6">
             <div className="inline-flex items-center justify-center gap-2.5 rounded-full bg-white/22 px-6 py-2.5 text-sm font-extrabold uppercase tracking-[0.07em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.12)] ring-1 ring-white/40 backdrop-blur-[3px] sm:text-base">
               <GraduationCap className="size-5 shrink-0 sm:size-[22px]" />
-              <span>Trường Cao đẳng An Giang</span>
+              <span>{branding?.school_name || 'Trường Cao đẳng An Giang'}</span>
             </div>
 
             <div className="flex flex-col items-center">
               <h1 className="text-2xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:text-[1.9rem]">
-                Khoa Cơ khí - Xây dựng
+                {branding?.department_name || 'Khoa Cơ khí - Xây dựng'}
               </h1>
 
               <span aria-hidden="true" className="my-4 h-1 w-14 rounded-full bg-[#f7fcca]/85 shadow-sm" />
 
               <p className="text-balance text-lg font-extrabold uppercase leading-snug tracking-[0.03em] text-[#f7fcca] drop-shadow-[0_2px_8px_rgba(0,0,0,0.2)] sm:text-[1.32rem]">
-                Theo dõi điểm danh và chuyên cần của sinh viên
+                {branding?.app_name || 'Theo dõi điểm danh và chuyên cần của sinh viên'}
               </p>
 
               <p className="mt-4 max-w-[360px] text-balance text-sm leading-relaxed text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.16)] sm:text-[15px]">
-                Chào mừng quay trở lại! Hệ thống hỗ trợ quản lý buổi học, điểm danh, điểm tác phong và kết quả kiểm tra trực tuyến.
+                {branding?.login_intro || 'Chào mừng quay trở lại! Hệ thống hỗ trợ quản lý buổi học, điểm danh, điểm tác phong và kết quả kiểm tra trực tuyến.'}
               </p>
             </div>
           </div>
