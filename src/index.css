@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+/* ==========================================================
+   Nền tảng màu (design tokens) — xanh lá làm chủ đạo
+   ========================================================== */
+@theme {
+  --color-blueprint: #16a34a;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+
+  --animate-in: fade-in 0.18s ease-out;
+}
+
+@layer base {
+  * { border-color: var(--color-gray-200); }
+  html { -webkit-font-smoothing: antialiased; }
+  body {
+    @apply bg-gray-50 text-gray-900 font-sans;
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible { @apply outline-none ring-2 ring-green-500 ring-offset-2 ring-offset-white; }
+}
+
+@layer utilities {
+  .scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-green-300) transparent; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .animate-fade { animation: var(--animate-in); }
+}
+
+/* Thanh cuộn mảnh cho bảng dữ liệu */
+.scrollbar-thin::-webkit-scrollbar { width: 10px; height: 10px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: #bbf7d0; border-radius: 10px; border: 2px solid transparent; background-clip: content-box; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+}

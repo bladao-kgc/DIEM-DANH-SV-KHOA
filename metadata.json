@@ -1,0 +1,6 @@
+{
+  "name": "Điểm danh & Chấm điểm — Khoa Cơ khí",
+  "description": "Hệ thống điểm danh và chấm điểm kiểm tra cho giảng viên và sinh viên khoa Cơ khí.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
