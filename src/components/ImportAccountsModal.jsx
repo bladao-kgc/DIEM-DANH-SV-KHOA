@@ -291,7 +291,7 @@ export default function ImportAccountsModal({ open, onClose, onDone, classes = [
         {rows.length > 0 && (
           <div className="overflow-hidden rounded-xl border border-gray-200">
             <div className="scrollbar-thin max-h-[340px] overflow-auto">
-              <table className="w-full text-xs">
+              <table className="w-full min-w-[600px] text-xs">
                 <thead className="sticky top-0 z-10 bg-green-50 text-green-900">
                   <tr>
                     <th className="w-9 px-3 py-2 text-center">

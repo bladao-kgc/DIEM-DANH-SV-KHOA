@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/feedback';
 import { Input, Field } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/feedback';
+import CheckinReminderBar from '@/components/CheckinReminderBar';
 
 const NAV = {
   teacher: [
@@ -58,7 +59,7 @@ export default function AppShell({ page, onNavigate, children }) {
       {open && <div className="fixed inset-0 z-30 bg-gray-900/35 lg:hidden" onClick={() => setOpen(false)} />}
 
       <aside className={cn(
-        'fixed inset-y-0 left-0 z-40 flex flex-col border-r border-gray-200 bg-white p-3 transition-all duration-200 lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex max-w-[85vw] flex-col border-r border-gray-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-all duration-200 lg:sticky lg:top-0 lg:h-dvh lg:max-w-none lg:translate-x-0',
         collapsed ? 'w-[260px] lg:w-[76px] lg:px-2' : 'w-[260px]',
         open ? 'translate-x-0' : '-translate-x-full',
       )}>
@@ -147,18 +148,30 @@ export default function AppShell({ page, onNavigate, children }) {
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-gray-200 bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
-          <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-gray-600 hover:bg-green-50" aria-label="Mở menu">
+        <header className="sticky top-0 z-20 flex items-center gap-2.5 border-b border-gray-200 bg-white/95 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] shadow-xs backdrop-blur sm:px-4 lg:hidden">
+          <button onClick={() => setOpen(true)} className="grid size-10 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-green-50" aria-label="Mở menu">
             <Menu className="size-5" />
           </button>
-          <span className="truncate font-bold text-gray-900">{branding?.department_name || 'Khoa Cơ khí - Xây dựng'}</span>
-          <span className="ml-auto grid size-8 place-items-center rounded-full bg-green-100 text-[11px] font-bold text-green-800">{initials(user.full_name)}</span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-sm font-bold text-gray-900">{branding?.department_name || 'Khoa Cơ khí - Xây dựng'}</span>
+            <span className="block truncate text-[11px] text-gray-500">{branding?.school_name || 'Trường Cao đẳng An Giang'}</span>
+          </div>
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-green-100 text-[11px] font-bold text-green-800">{initials(user.full_name)}</span>
         </header>
 
-        <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">{children}</main>
+        <main className="mx-auto w-full max-w-[1500px] flex-1 px-3 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-7">
+          {(user.role === 'teacher' || user.role === 'admin') && (
+            <CheckinReminderBar onOpenClass={(id) => onNavigate(`class/${id}`)} />
+          )}
+          {children}
+        </main>
 
-        <footer className="border-t border-gray-100 px-4 py-4 text-center text-xs font-semibold tracking-wide text-gray-500 sm:text-sm">
-          KHOA CƠ KHÍ - XÂY DỰNG THUỘC TRƯỜNG CAO ĐẲNG AN GIANG 2026
+        <footer className="border-t border-gray-100 px-4 py-4 text-center text-xs font-semibold tracking-wide text-gray-500 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-4 sm:px-6 sm:text-sm lg:px-8">
+          <span className="hidden sm:block" aria-hidden="true" />
+          <span>KHOA CƠ KHÍ - XÂY DỰNG THUỘC TRƯỜNG CAO ĐẲNG AN GIANG</span>
+          <span className="mt-1 block text-xs font-medium text-gray-400 sm:mt-0 sm:justify-self-end sm:text-right">
+            Phiên bản 2026
+          </span>
         </footer>
       </div>
 
@@ -169,10 +182,10 @@ export default function AppShell({ page, onNavigate, children }) {
 
 export function PageHeader({ title, subtitle, actions }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-extrabold tracking-tight text-gray-900 sm:text-2xl">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-gray-500">{subtitle}</p>}
+    <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="text-lg font-extrabold tracking-tight text-gray-900 sm:text-2xl">{title}</h1>
+        {subtitle && <p className="mt-0.5 text-xs text-gray-500 sm:text-sm">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

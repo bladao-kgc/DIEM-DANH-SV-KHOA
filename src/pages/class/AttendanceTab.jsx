@@ -177,7 +177,7 @@ function MatrixView({ sessions, students, recMap, stats, maxPct, onDelete, onSet
         <table className="w-full border-separate border-spacing-0 text-xs">
           <thead>
             <tr>
-              <th className="sticky left-0 top-0 z-30 min-w-[200px] border-b border-green-200 bg-green-50 px-3 py-2.5 text-left font-bold text-green-800">Sinh viên</th>
+              <th className="sticky left-0 top-0 z-30 min-w-[140px] max-w-[175px] border-b border-green-200 bg-green-50 px-2.5 py-2.5 text-left font-bold text-green-800 sm:min-w-[200px] sm:max-w-none sm:px-3">Sinh viên</th>
               {sessions.map((s) => (
                 <th key={s.id}
                   className="sticky top-0 z-20 border-b border-l border-green-200 bg-green-50 px-1 py-1.5 text-center font-semibold text-green-800"
@@ -203,9 +203,9 @@ function MatrixView({ sessions, students, recMap, stats, maxPct, onDelete, onSet
               const tone = s.absentPercent >= maxPct ? 'bad' : s.absentPercent >= maxPct * 0.7 ? 'warn' : 'ok';
               return (
                 <tr key={st.id} className="group">
-                  <td className={cn('sticky left-0 z-10 border-b border-gray-100 bg-white px-3 py-2 group-hover:bg-green-50',
+                  <td className={cn('sticky left-0 z-10 max-w-[175px] border-b border-gray-100 bg-white px-2.5 py-2 group-hover:bg-green-50 sm:max-w-none sm:px-3',
                     tone === 'bad' && 'bg-red-50', tone === 'warn' && 'bg-amber-50')}>
-                    <div className="font-semibold text-gray-900">{st.full_name}</div>
+                    <div className="truncate font-semibold text-gray-900">{st.full_name}</div>
                     <div className="tabular text-[11px] text-gray-400">{st.id}</div>
                   </td>
                   {sessions.map((sess) => {
@@ -273,13 +273,13 @@ function MatrixView({ sessions, students, recMap, stats, maxPct, onDelete, onSet
           })}
         </div>, document.body)}
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-gray-100 px-4 py-2.5 text-[11px] text-gray-500">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-gray-100 px-3 py-2.5 text-[11px] text-gray-500 sm:px-4">
         <Legend cls="bg-green-500" label="Có mặt (·)" />
         <Legend cls="bg-red-500" label="Vắng (V)" />
         <Legend cls="bg-amber-400" label="Có phép (P)" />
         <Legend cls="bg-orange-500" label="Trễ (T)" />
         <Legend cls="bg-slate-500" label="Miễn (M)" />
-        <span className="ml-auto">Rê chuột vào ô để chọn nhanh trạng thái · Đỏ: vượt {maxPct}% vắng</span>
+        <span className="w-full sm:ml-auto sm:w-auto">Chạm/rê ô để chọn trạng thái · Đỏ: vượt {maxPct}% vắng</span>
       </div>
     </Card>
   );
@@ -309,15 +309,15 @@ function BySessionView({ sessions, students, recMap, stats, maxPct, onSet, onMar
 
   return (
     <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <Card className="max-h-[65vh] overflow-y-auto p-2">
-        <div className="scrollbar-thin space-y-1">
+      <Card className="p-2 lg:max-h-[65vh] lg:overflow-y-auto">
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5 lg:block lg:space-y-1 lg:overflow-visible lg:pb-0">
           {sorted.map((s) => {
             const on = s.id === active.id;
             const unmarked = students.filter((st) => !recMap.has(`${s.id}:${st.id}`)).length;
             return (
               <button key={s.id} onClick={() => setActiveId(s.id)}
-                className={cn('flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm',
-                  on ? 'bg-green-600 text-white' : 'text-gray-700 hover:bg-green-50')}>
+                className={cn('flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs sm:text-sm lg:w-full',
+                  on ? 'bg-green-600 text-white' : 'bg-gray-50 text-gray-700 hover:bg-green-50 lg:bg-transparent')}>
                 <span>
                   <span className="font-semibold tabular">{formatDate(s.date)}</span>
                   <span className={cn('ml-1 text-[11px]', on ? 'text-green-50' : 'text-gray-400')}>{weekday(s.date)}</span>
@@ -332,18 +332,18 @@ function BySessionView({ sessions, students, recMap, stats, maxPct, onSet, onMar
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-3.5 py-3 sm:px-4">
           <div>
             <p className="text-sm font-bold text-gray-900">Buổi {formatDate(active.date)} · {weekday(active.date)}</p>
             <p className="text-xs text-gray-500">{active.start_h} – {active.end_h} · {active.periods} tiết</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => onMarkAll(active)}><CheckCheck /> Cả lớp có mặt</Button>
             <Button size="sm" variant="destructive" onClick={() => onDelete(active)}><Trash2 /> Xoá</Button>
           </div>
         </div>
         <div className="scrollbar-thin max-h-[58vh] overflow-auto">
-          <table className="w-full text-xs">
+          <table className="w-full min-w-[620px] text-xs">
             <thead className="sticky top-0">
               <tr className="bg-green-50 text-green-800">
                 <th className="px-4 py-2 text-left font-semibold">Sinh viên</th>
@@ -394,7 +394,7 @@ function StatusButtons({ value, onChange }) {
     <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-white" role="group" aria-label="Trạng thái điểm danh">
       {opts.map((o) => (
         <button key={o.k} type="button" onClick={() => onChange(o.k)} aria-pressed={value === o.k}
-          className={cn('h-7 border-r border-gray-200 px-2 text-[11px] font-bold last:border-r-0', value === o.k ? o.on : 'text-gray-500 hover:bg-green-50')}>
+          className={cn('h-8 whitespace-nowrap border-r border-gray-200 px-2.5 text-[11px] font-bold last:border-r-0 sm:h-7 sm:px-2', value === o.k ? o.on : 'text-gray-500 hover:bg-green-50')}>
           {o.t}
         </button>
       ))}
@@ -484,7 +484,7 @@ function AddSessionModal({ open, onClose, onSubmit, onBulkSubmit, existingSessio
 
       {mode === 'recurring' && (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label required>Từ ngày</Label>
               <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -519,7 +519,7 @@ function AddSessionModal({ open, onClose, onSubmit, onBulkSubmit, existingSessio
         </div>
       )}
 
-      <div className="mt-3 grid grid-cols-3 gap-3">
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div>
           <Label>Giờ bắt đầu</Label>
           <Input type="time" value={startH} onChange={(e) => setStartH(e.target.value)} />
@@ -528,7 +528,7 @@ function AddSessionModal({ open, onClose, onSubmit, onBulkSubmit, existingSessio
           <Label>Giờ kết thúc</Label>
           <Input type="time" value={endH} onChange={(e) => setEndH(e.target.value)} />
         </div>
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <Label>Số tiết</Label>
           <Input type="number" min="1" max="10" value={periods} onChange={(e) => setPeriods(e.target.value)} />
         </div>

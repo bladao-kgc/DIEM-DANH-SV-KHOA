@@ -150,7 +150,7 @@ export default function AccountsTab({ data, reload }) {
 
       <Card className="overflow-hidden">
         <div className="scrollbar-thin overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[680px] text-sm">
             <thead>
               <tr className="bg-green-50 text-xs font-semibold text-green-800">
                 {isAdmin && (

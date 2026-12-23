@@ -33,7 +33,7 @@ export default function DashboardPage({ onNavigate }) {
   return (
     <>
       <PageHeader title="Tổng quan" subtitle="Bức tranh chuyên cần của khoa trong học kỳ hiện tại" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KPICard icon={BookOpen} label="Lớp học" value={s.classes} tone="green" />
         <KPICard icon={Users} label="Sinh viên" value={s.students} tone="green" />
         <KPICard icon={UserCog} label="Giáo viên" value={s.teachers} tone="blue" />
@@ -41,9 +41,9 @@ export default function DashboardPage({ onNavigate }) {
       </div>
 
       <Card className="mt-5 overflow-hidden">
-        <div className="border-b border-gray-100 px-5 py-3"><h3 className="text-sm font-bold text-gray-900">Các lớp đang giảng dạy</h3></div>
+        <div className="border-b border-gray-100 px-4 py-3 sm:px-5"><h3 className="text-sm font-bold text-gray-900">Các lớp đang giảng dạy</h3></div>
         <div className="scrollbar-thin overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[540px] text-sm">
             <thead><tr className="bg-green-50 text-xs font-semibold text-green-800">
               <th className="px-4 py-2.5 text-left">Lớp</th>
               <th className="px-3 py-2.5 text-left">Môn học</th>
@@ -75,9 +75,12 @@ export default function DashboardPage({ onNavigate }) {
 function KPICard({ icon: Icon, label, value, tone }) {
   const map = { green: 'bg-green-100 text-green-700', blue: 'bg-sky-100 text-sky-700', amber: 'bg-amber-100 text-amber-700' };
   return (
-    <Card className="flex items-center gap-3 px-5 py-4">
-      <span className={`grid size-11 place-items-center rounded-xl ${map[tone]}`}><Icon className="size-5" /></span>
-      <div><div className="text-2xl font-extrabold tabular text-gray-900">{value}</div><div className="text-xs font-semibold text-gray-500">{label}</div></div>
+    <Card className="flex items-center gap-2.5 px-3.5 py-3.5 sm:gap-3 sm:px-5 sm:py-4">
+      <span className={`grid size-10 shrink-0 place-items-center rounded-xl sm:size-11 ${map[tone]}`}><Icon className="size-4 sm:size-5" /></span>
+      <div className="min-w-0">
+        <div className="text-xl font-extrabold tabular text-gray-900 sm:text-2xl">{value}</div>
+        <div className="truncate text-[11px] font-semibold text-gray-500 sm:text-xs">{label}</div>
+      </div>
     </Card>
   );
 }

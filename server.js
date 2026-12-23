@@ -196,6 +196,33 @@ function migrateRecordsStatus() {
 }
 migrateRecordsStatus();
 
+/* Nâng cấp CSDL cũ: bổ sung các cột tự điểm danh GPS cho sessions và records */
+function ensureColumn(table, column, definition) {
+  const cols = qa(`PRAGMA table_info(${table})`);
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+function migrateCheckinGps() {
+  ensureColumn('sessions', 'checkin_open', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('sessions', 'checkin_opened_at', 'TEXT');
+  ensureColumn('sessions', 'checkin_closed_at', 'TEXT');
+  ensureColumn('sessions', 'checkin_radius_m', 'INTEGER NOT NULL DEFAULT 1000');
+  ensureColumn('sessions', 'teacher_lat', 'REAL');
+  ensureColumn('sessions', 'teacher_lng', 'REAL');
+  ensureColumn('sessions', 'teacher_accuracy', 'REAL');
+  ensureColumn('sessions', 'teacher_loc_updated_at', 'TEXT');
+  ensureColumn('sessions', 'teacher_id_opened', 'INTEGER');
+
+  ensureColumn('records', 'source', "TEXT NOT NULL DEFAULT 'teacher'");
+  ensureColumn('records', 'student_lat', 'REAL');
+  ensureColumn('records', 'student_lng', 'REAL');
+  ensureColumn('records', 'student_accuracy', 'REAL');
+  ensureColumn('records', 'distance_m', 'REAL');
+  ensureColumn('records', 'checkin_at', 'TEXT');
+}
+migrateCheckinGps();
+
 /* ------------------------------ Auth ------------------------------ */
 function hashPassword(pw) {
   const salt = randomBytes(16).toString('hex');
@@ -309,6 +336,58 @@ function todayVN() {
   } catch {
     return new Date().toISOString().slice(0, 10);
   }
+}
+
+/* Thời gian hiện tại theo múi giờ Việt Nam */
+function nowVN() {
+  const d = new Date();
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour12: false,
+    }).formatToParts(d);
+    const get = (t) => parts.find((p) => p.type === t)?.value || '00';
+    const hh = get('hour') === '24' ? '00' : get('hour');
+    const mm = get('minute');
+    const ss = get('second');
+    const date = `${get('year')}-${get('month')}-${get('day')}`;
+    const time = `${hh}:${mm}`;
+    return { date, time, minutes: Number(hh) * 60 + Number(mm), iso: `${date} ${hh}:${mm}:${ss}` };
+  } catch {
+    const iso = d.toISOString();
+    const date = iso.slice(0, 10);
+    const time = iso.slice(11, 16);
+    const [hh, mm] = time.split(':').map(Number);
+    return { date, time, minutes: hh * 60 + mm, iso: `${date} ${iso.slice(11, 19)}` };
+  }
+}
+
+function parseHHMM(str) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(str || '').trim());
+  if (!m) return null;
+  const hh = Number(m[1]), mm = Number(m[2]);
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return hh * 60 + mm;
+}
+
+const CHECKIN_RADIUS_DEFAULT = 1000; // 1 KM
+const REMINDER_LEAD_MIN = 10; // Nhắc GV trước giờ học 10 phút
+
+function validCoords(lat, lng) {
+  const la = Number(lat), ln = Number(lng);
+  return Number.isFinite(la) && Number.isFinite(ln) && la >= -90 && la <= 90 && ln >= -180 && ln <= 180;
+}
+
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
 /* Tính điểm tác phong cho 1 SV trong 1 lớp */
@@ -433,6 +512,7 @@ async function restoreBackup(file) {
   await copyFile(src, DB_PATH);
   openDatabase();
   migrateRecordsStatus();
+  migrateCheckinGps();
   jwtSecret = randomBytes(48).toString('hex');
   run("INSERT OR REPLACE INTO config(key,value) VALUES('jwt_secret',?)", jwtSecret);
   audit(null, 'restore_backup', safeName, `Bản an toàn trước khôi phục: ${safety.file}`);
@@ -549,15 +629,98 @@ route('GET', '/api/student/overview', async ({ user }) => {
       weightTotal += w;
     }
     const subjectScore = weightTotal ? round2(weightedSum / weightTotal) : null;
-    const sessionRows = qa(`SELECT s.id,s.date,s.start_h,s.end_h,s.periods, COALESCE(r.status,'present') AS status, r.note, r.updated_at
+    const sessionRows = qa(`SELECT s.id,s.date,s.start_h,s.end_h,s.periods,
+        s.checkin_open,s.checkin_opened_at,s.checkin_radius_m,
+        s.teacher_lat,s.teacher_lng,s.teacher_accuracy,s.teacher_loc_updated_at,
+        COALESCE(r.status,'present') AS status, r.note, r.updated_at,
+        r.source, r.distance_m, r.checkin_at, r.student_lat, r.student_lng
         FROM sessions s LEFT JOIN records r ON r.session_id=s.id AND r.student_id=?
         WHERE s.class_id=? AND s.date<=? ORDER BY s.date, s.start_h`, user.student_id, c.id, today);
+    const checkinSessions = qa(`SELECT s.id,s.class_id,s.date,s.start_h,s.end_h,s.periods,s.note,
+        s.checkin_open,s.checkin_opened_at,s.checkin_closed_at,s.checkin_radius_m,
+        s.teacher_lat,s.teacher_lng,s.teacher_accuracy,s.teacher_loc_updated_at,
+        r.status AS record_status, r.source, r.distance_m, r.checkin_at, r.student_lat, r.student_lng, r.student_accuracy
+        FROM sessions s LEFT JOIN records r ON r.session_id=s.id AND r.student_id=?
+        WHERE s.class_id=? AND (s.checkin_open=1 OR s.date=?)
+        ORDER BY s.checkin_open DESC, s.date DESC, s.start_h ASC`, user.student_id, c.id, today);
     const ded = qa(`SELECT d.id,d.type,d.amount,d.note,d.created_at,s.date AS session_date
         FROM deductions d LEFT JOIN sessions s ON s.id=d.session_id
         WHERE d.class_id=? AND d.student_id=? AND (s.date IS NULL OR s.date<=?) ORDER BY d.created_at DESC`, c.id, user.student_id, today);
-    return { class: c, stats, policy, exams: examRows, subjectScore, sessions: sessionRows, deductions: ded };
+    return { class: c, stats, policy, exams: examRows, subjectScore, sessions: sessionRows, checkinSessions, deductions: ded };
   });
   return { student, classes: rows, maxPct, codes: CODES, examTypes: examTypesConfig(), today };
+});
+
+/* --- Sinh viên tự điểm danh GPS --- */
+route('POST', '/api/student/checkin', async ({ user, body }) => {
+  assert(user.role === 'student', 'Chỉ sinh viên mới dùng mục tự điểm danh', 403);
+  const sessionId = Number(body?.session_id);
+  assert(Number.isInteger(sessionId) && sessionId > 0, 'Thiếu thông tin buổi học');
+  const sess = q1('SELECT s.*, c.name AS class_name FROM sessions s JOIN classes c ON c.id=s.class_id WHERE s.id=?', sessionId);
+  assert(sess, 'Không tìm thấy buổi học', 404);
+  const enrolled = q1('SELECT 1 AS x FROM enrollments WHERE class_id=? AND student_id=?', sess.class_id, user.student_id);
+  assert(enrolled, 'Bạn không thuộc lớp học phần này', 403);
+  assert(Number(sess.checkin_open) === 1, 'Giáo viên chưa mở hoặc đã đóng tự điểm danh cho buổi học này', 400);
+  assert(validCoords(sess.teacher_lat, sess.teacher_lng), 'Giáo viên chưa định vị GPS cho buổi học này. Vui lòng báo giáo viên cập nhật vị trí.', 400);
+  assert(validCoords(body?.lat, body?.lng), 'Không lấy được toạ độ GPS hợp lệ từ thiết bị của bạn. Vui lòng bật định vị GPS và thử lại.', 400);
+
+  const sLat = Number(body.lat);
+  const sLng = Number(body.lng);
+  const sAcc = Number.isFinite(Number(body.accuracy)) && Number(body.accuracy) >= 0 ? Math.round(Number(body.accuracy)) : null;
+  const radiusM = Number(sess.checkin_radius_m) > 0 ? Number(sess.checkin_radius_m) : CHECKIN_RADIUS_DEFAULT;
+  const distanceM = haversineMeters(Number(sess.teacher_lat), Number(sess.teacher_lng), sLat, sLng);
+
+  if (distanceM > radiusM) {
+    const distKm = (distanceM / 1000).toFixed(2).replace('.', ',');
+    const limKm = (radiusM / 1000).toFixed(2).replace('.', ',');
+    throw new HttpError(
+      `Bạn đang ở cách vị trí giáo viên ${distanceM >= 1000 ? `${distKm} km` : `${distanceM} m`} (vượt quá bán kính cho phép ${limKm} km). Vui lòng di chuyển lại gần lớp học và thử lại.`,
+      403,
+    );
+  }
+
+  const existing = q1('SELECT * FROM records WHERE session_id=? AND student_id=?', sess.id, user.student_id);
+  if (existing && existing.source === 'self') {
+    return {
+      ok: true,
+      already: true,
+      status: existing.status,
+      distance_m: existing.distance_m ?? distanceM,
+      radius_m: radiusM,
+      checkin_at: existing.checkin_at || existing.updated_at,
+      message: 'Bạn đã tự điểm danh buổi học này trước đó.',
+    };
+  }
+
+  const now = nowVN();
+  const note = `Tự điểm danh GPS (cách GV ${distanceM} m${sAcc != null ? `, ±${sAcc}m` : ''})`;
+  run(`INSERT INTO records(session_id,student_id,status,note,updated_at,source,student_lat,student_lng,student_accuracy,distance_m,checkin_at)
+       VALUES(?,?,'present',?,?, 'self',?,?,?,?,?)
+       ON CONFLICT(session_id,student_id) DO UPDATE SET
+         status='present',
+         note=excluded.note,
+         updated_at=excluded.updated_at,
+         source='self',
+         student_lat=excluded.student_lat,
+         student_lng=excluded.student_lng,
+         student_accuracy=excluded.student_accuracy,
+         distance_m=excluded.distance_m,
+         checkin_at=excluded.checkin_at`,
+    sess.id, user.student_id, note, now.iso, sLat, sLng, sAcc, distanceM, now.iso);
+
+  audit(user.id, 'student_self_checkin', `${sess.class_id} #${sess.id}`, `${user.student_id} cách GV ${distanceM}m/${radiusM}m`);
+  return {
+    ok: true,
+    already: false,
+    status: 'present',
+    distance_m: distanceM,
+    radius_m: radiusM,
+    checkin_at: now.iso,
+    student_lat: sLat,
+    student_lng: sLng,
+    teacher_lat: sess.teacher_lat,
+    teacher_lng: sess.teacher_lng,
+  };
 });
 
 /* --- Admin --- */
@@ -988,7 +1151,8 @@ route('GET', '/api/classes/:id', async ({ user, params }) => {
       JOIN enrollments e ON e.student_id=s.id WHERE e.class_id=? ORDER BY s.id`, params.id);
   const sessions = qa('SELECT * FROM sessions WHERE class_id=? ORDER BY date, start_h', params.id);
   const exams = qa('SELECT * FROM exams WHERE class_id=? ORDER BY sort_order,id', params.id);
-  const records = qa(`SELECT r.session_id, r.student_id, r.status, r.note, r.updated_at
+  const records = qa(`SELECT r.session_id, r.student_id, r.status, r.note, r.updated_at,
+      r.source, r.student_lat, r.student_lng, r.student_accuracy, r.distance_m, r.checkin_at
       FROM records r JOIN sessions s ON s.id=r.session_id WHERE s.class_id=?`, params.id);
   const deductions = qa(`SELECT d.*, se.date AS session_date FROM deductions d
       LEFT JOIN sessions se ON se.id=d.session_id WHERE d.class_id=?`, params.id);
@@ -996,7 +1160,7 @@ route('GET', '/api/classes/:id', async ({ user, params }) => {
       FROM exam_scores es JOIN exams e ON e.id=es.exam_id WHERE e.class_id=?`, params.id);
   const stats = {};
   for (const s of students) stats[s.id] = studentClassStats(params.id, s.id);
-  return { class: cls, students, sessions, exams, records, deductions, scores, stats, maxPct, codes: CODES, examTypes: examTypesConfig() };
+  return { class: cls, students, sessions, exams, records, deductions, scores, stats, maxPct, codes: CODES, examTypes: examTypesConfig(), today: todayVN() };
 });
 
 /* --- Buổi học --- */
@@ -1078,10 +1242,124 @@ route('PUT', '/api/sessions/:id/status', async ({ user, params, body }) => {
   assert(q1('SELECT 1 AS x FROM enrollments WHERE class_id=? AND student_id=?', sess.class_id, student_id), 'Sinh viên không thuộc lớp');
   assert(['present', 'V', 'P', 'exempt', 'late'].includes(status), 'Trạng thái không hợp lệ');
   const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
-  run(`INSERT INTO records(session_id,student_id,status,note,updated_at) VALUES(?,?,?,?,?)
-       ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at`,
+  run(`INSERT INTO records(session_id,student_id,status,note,updated_at,source) VALUES(?,?,?,?,?,'teacher')
+       ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at,source='teacher'`,
     sess.id, student_id, status, note || null, now);
   return { ok: true, updated_at: now };
+});
+
+/* --- Giáo viên mở / đóng tự điểm danh & định vị GPS --- */
+route('GET', '/api/teacher/checkin-reminders', async ({ user }) => {
+  assert(user.role === 'teacher' || user.role === 'admin', 'Không có quyền', 403);
+  const now = nowVN();
+  const baseSql = `SELECT s.*, c.name AS class_name, c.subject, u.full_name AS teacher_name,
+      (SELECT COUNT(*) FROM enrollments e WHERE e.class_id=c.id) AS student_count,
+      (SELECT COUNT(*) FROM records r WHERE r.session_id=s.id AND r.source='self') AS self_checkin_count
+      FROM sessions s
+      JOIN classes c ON c.id=s.class_id
+      LEFT JOIN users u ON u.id=c.teacher_id
+      WHERE s.date=?`;
+  const rows = user.role === 'admin'
+    ? qa(`${baseSql} ORDER BY s.start_h, s.class_id`, now.date)
+    : qa(`${baseSql} AND c.teacher_id=? ORDER BY s.start_h, s.class_id`, now.date, user.id);
+
+  const enriched = rows.map((s) => {
+    const startMin = parseHHMM(s.start_h);
+    const endMin = parseHHMM(s.end_h);
+    const minutesUntilStart = startMin != null ? startMin - now.minutes : null;
+    const minutesUntilEnd = endMin != null ? endMin - now.minutes : null;
+    let state = 'upcoming';
+    if (Number(s.checkin_open) === 1) state = 'open';
+    else if (minutesUntilEnd != null && minutesUntilEnd <= 0) state = 'ended';
+    else if (minutesUntilStart != null && minutesUntilStart <= REMINDER_LEAD_MIN) state = 'due_now';
+    return {
+      ...s,
+      minutes_until_start: minutesUntilStart,
+      minutes_until_end: minutesUntilEnd,
+      reminder_state: state,
+    };
+  });
+
+  const reminders = enriched.filter((s) => s.reminder_state === 'due_now');
+  return {
+    now,
+    lead_minutes: REMINDER_LEAD_MIN,
+    radius_default: CHECKIN_RADIUS_DEFAULT,
+    reminders,
+    todaySessions: enriched,
+  };
+});
+
+route('POST', '/api/sessions/:id/checkin/open', async ({ user, params, body }) => {
+  const sess = q1('SELECT * FROM sessions WHERE id=?', Number(params.id));
+  assert(sess, 'Không tìm thấy buổi học', 404);
+  assert(canAccessClass(user, sess.class_id), 'Không có quyền với lớp này', 403);
+  assert(validCoords(body?.lat, body?.lng), 'Cần định vị GPS thiết bị của giáo viên để mở tự điểm danh', 400);
+
+  const lat = Number(body.lat);
+  const lng = Number(body.lng);
+  const accuracy = Number.isFinite(Number(body.accuracy)) && Number(body.accuracy) >= 0 ? Math.round(Number(body.accuracy)) : null;
+  const rawRadius = Number(body.radius_m);
+  const radiusM = Number.isFinite(rawRadius) && rawRadius >= 50 && rawRadius <= 5000 ? Math.round(rawRadius) : CHECKIN_RADIUS_DEFAULT;
+  const now = nowVN();
+
+  run(`UPDATE sessions SET
+       checkin_open=1,
+       checkin_opened_at=?,
+       checkin_closed_at=NULL,
+       checkin_radius_m=?,
+       teacher_lat=?,
+       teacher_lng=?,
+       teacher_accuracy=?,
+       teacher_loc_updated_at=?,
+       teacher_id_opened=?
+       WHERE id=?`,
+    now.iso, radiusM, lat, lng, accuracy, now.iso, user.id, sess.id);
+
+  audit(user.id, 'open_checkin', `${sess.class_id} #${sess.id}`, `${sess.date} ${sess.start_h} · GPS ${lat.toFixed(5)},${lng.toFixed(5)} · BK ${radiusM}m`);
+  const updated = q1('SELECT * FROM sessions WHERE id=?', sess.id);
+  return { ok: true, session: updated };
+});
+
+route('PUT', '/api/sessions/:id/checkin/location', async ({ user, params, body }) => {
+  const sess = q1('SELECT * FROM sessions WHERE id=?', Number(params.id));
+  assert(sess, 'Không tìm thấy buổi học', 404);
+  assert(canAccessClass(user, sess.class_id), 'Không có quyền với lớp này', 403);
+  assert(validCoords(body?.lat, body?.lng), 'Toạ độ GPS không hợp lệ', 400);
+
+  const lat = Number(body.lat);
+  const lng = Number(body.lng);
+  const accuracy = Number.isFinite(Number(body.accuracy)) && Number(body.accuracy) >= 0 ? Math.round(Number(body.accuracy)) : null;
+  const rawRadius = body.radius_m != null ? Number(body.radius_m) : null;
+  const radiusM = rawRadius != null && Number.isFinite(rawRadius) && rawRadius >= 50 && rawRadius <= 5000
+    ? Math.round(rawRadius)
+    : (Number(sess.checkin_radius_m) || CHECKIN_RADIUS_DEFAULT);
+  const now = nowVN();
+
+  run(`UPDATE sessions SET
+       checkin_radius_m=?,
+       teacher_lat=?,
+       teacher_lng=?,
+       teacher_accuracy=?,
+       teacher_loc_updated_at=?,
+       teacher_id_opened=?
+       WHERE id=?`,
+    radiusM, lat, lng, accuracy, now.iso, user.id, sess.id);
+
+  audit(user.id, 'update_checkin_location', `${sess.class_id} #${sess.id}`, `GPS ${lat.toFixed(5)},${lng.toFixed(5)} · BK ${radiusM}m`);
+  const updated = q1('SELECT * FROM sessions WHERE id=?', sess.id);
+  return { ok: true, session: updated };
+});
+
+route('POST', '/api/sessions/:id/checkin/close', async ({ user, params }) => {
+  const sess = q1('SELECT * FROM sessions WHERE id=?', Number(params.id));
+  assert(sess, 'Không tìm thấy buổi học', 404);
+  assert(canAccessClass(user, sess.class_id), 'Không có quyền với lớp này', 403);
+  const now = nowVN();
+  run('UPDATE sessions SET checkin_open=0, checkin_closed_at=? WHERE id=?', now.iso, sess.id);
+  audit(user.id, 'close_checkin', `${sess.class_id} #${sess.id}`, `${sess.date} ${sess.start_h}`);
+  const updated = q1('SELECT * FROM sessions WHERE id=?', sess.id);
+  return { ok: true, session: updated };
 });
 
 route('PUT', '/api/sessions/:id/bulk', async ({ user, params, body }) => {

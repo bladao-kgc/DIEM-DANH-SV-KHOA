@@ -157,8 +157,8 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="mt-4 overflow-hidden rounded-xl border border-gray-100">
-            <table className="w-full text-sm">
+          <div className="scrollbar-thin mt-4 overflow-x-auto rounded-xl border border-gray-100">
+            <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="bg-green-50 text-xs font-semibold text-green-800">
                   <th className="px-3 py-2 text-left">Tệp sao lưu</th>
@@ -210,7 +210,7 @@ export default function SettingsPage() {
             {types.map((t, i) => (
               <div key={t.key} className="flex flex-wrap items-center gap-2">
                 <code className="w-12 rounded bg-gray-50 px-2 py-1 text-center text-xs font-bold text-green-700">{t.key}</code>
-                <Input value={t.name} className="h-9 flex-1" onChange={(e) => setTypes((arr) => arr.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
+                <Input value={t.name} className="h-9 min-w-[140px] flex-1" onChange={(e) => setTypes((arr) => arr.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
                 <div className="flex items-center gap-1">
                   <Input type="number" min="0" max="100" value={t.weight} className="h-9 w-24 text-center"
                     onChange={(e) => setTypes((arr) => arr.map((x, j) => j === i ? { ...x, weight: Number(e.target.value) } : x))} />

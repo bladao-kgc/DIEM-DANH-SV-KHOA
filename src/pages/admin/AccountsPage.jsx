@@ -141,13 +141,13 @@ export default function AccountsPageAdmin() {
           { value: 'student', label: 'Sinh viên', badge: data.counts.student || 0 },
         ]} />
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] max-w-xs flex-1">
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:min-w-[220px] sm:max-w-xs sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-          <Input placeholder="Tìm tên, tài khoản, mã SV…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+          <Input placeholder="Tìm tên, tài khoản, mã SV…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full pl-9" />
         </div>
         {(data.classes || []).length > 0 && (
-          <Select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="w-56">
+          <Select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="w-full sm:w-56">
             <option value="">Tất cả lớp</option>
             {data.classes.map((c) => (
               <option key={c.id} value={c.id}>{c.id} — {c.name}</option>
@@ -155,7 +155,7 @@ export default function AccountsPageAdmin() {
           </Select>
         )}
         {classFilter && selectableRows.length > 0 && (
-          <Button size="sm" variant="outline" onClick={() => toggleAll(true)}>
+          <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => toggleAll(true)}>
             Chọn cả lớp ({selectableRows.length})
           </Button>
         )}
@@ -178,7 +178,7 @@ export default function AccountsPageAdmin() {
       <Card className="overflow-hidden">
         {loading ? <div className="grid place-items-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div> : (
           <div className="scrollbar-thin overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[700px] text-sm">
               <thead><tr className="bg-green-50 text-xs font-semibold text-green-800">
                 <th className="w-10 px-3 py-2.5 text-center">
                   <input

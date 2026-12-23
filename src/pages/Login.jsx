@@ -99,27 +99,6 @@ function LeftPanelArt() {
       <circle cx="-2" cy="378" r="30" fill="url(#circleLime)" />
       <circle cx="586" cy="206" r="24" fill="url(#circleLime)" opacity="0.95" />
 
-      {/* Cụm 3 tam giác xanh dương phía trên */}
-      <g fill="#029cd7" opacity="0.95">
-        <polygon points="184,48 197,24 210,48" />
-        <polygon points="212,48 225,24 238,48" />
-        <polygon points="240,48 253,24 266,48" />
-      </g>
-
-      {/* Cụm 3 tam giác vàng chanh dưới trái */}
-      <g fill="#e4ee4f" opacity="0.96">
-        <polygon points="78,448 91,426 104,448" />
-        <polygon points="106,448 119,426 132,448" />
-        <polygon points="134,448 147,426 160,448" />
-      </g>
-
-      {/* Cụm 3 tam giác dọc vàng chanh bên phải */}
-      <g fill="#f0ec4a" opacity="0.95">
-        <polygon points="560,415 580,425 560,435" />
-        <polygon points="560,439 580,449 560,459" />
-        <polygon points="560,463 580,473 560,483" />
-      </g>
-
       {/* Lớp phủ mờ nhẹ giúp chữ trắng luôn rõ nét */}
       <rect width="600" height="560" fill="#034d57" fillOpacity="0.16" />
     </svg>
@@ -177,7 +156,7 @@ export default function Login() {
   const preset = ROLE_PRESETS[role];
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[#f4f8fc] px-4 pt-6 pb-4 sm:px-8 sm:pt-10 sm:pb-6 lg:px-12">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-clip bg-[#f4f8fc] px-3 pt-4 pb-4 sm:px-8 sm:pt-10 sm:pb-6 lg:px-12">
       {/* Họa tiết nền ngoài khung thẻ giống mẫu */}
       <svg
         aria-hidden="true"
@@ -207,27 +186,27 @@ export default function Login() {
       {/* Thẻ đăng nhập trung tâm chia 2 cột */}
       <div className="relative z-10 grid w-full max-w-[960px] overflow-hidden rounded-2xl bg-white shadow-[0_24px_70px_-15px_rgba(10,60,72,0.28)] ring-1 ring-black/5 lg:grid-cols-[1.22fr_1fr]">
         {/* Cột trái — Giới thiệu Khoa Cơ khí - Xây dựng, Trường Cao đẳng An Giang */}
-        <aside className="relative flex min-h-[340px] flex-col items-center justify-center overflow-hidden px-7 py-12 text-center text-white sm:px-10 sm:py-14 lg:min-h-[540px] lg:px-12 lg:py-14">
+        <aside className="relative flex min-h-[260px] flex-col items-center justify-center overflow-hidden px-5 py-9 text-center text-white sm:min-h-[340px] sm:px-10 sm:py-14 lg:min-h-[540px] lg:px-12 lg:py-14">
           <LeftPanelArt />
 
-          <div className="relative z-10 flex w-full max-w-[420px] flex-col items-center gap-6">
-            <div className="inline-flex items-center justify-center gap-2.5 rounded-full bg-white/22 px-6 py-2.5 text-sm font-extrabold uppercase tracking-[0.07em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.12)] ring-1 ring-white/40 backdrop-blur-[3px] sm:text-base">
-              <GraduationCap className="size-5 shrink-0 sm:size-[22px]" />
+          <div className="relative z-10 flex w-full max-w-[420px] flex-col items-center gap-4 sm:gap-6">
+            <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-full bg-white/22 px-4 py-2 text-xs font-extrabold uppercase tracking-[0.06em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.12)] ring-1 ring-white/40 backdrop-blur-[3px] sm:gap-2.5 sm:px-6 sm:py-2.5 sm:text-base">
+              <GraduationCap className="size-4 shrink-0 sm:size-[22px]" />
               <span>{branding?.school_name || 'Trường Cao đẳng An Giang'}</span>
             </div>
 
             <div className="flex flex-col items-center">
-              <h1 className="text-2xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:text-[1.9rem]">
+              <h1 className="text-xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:text-[1.9rem]">
                 {branding?.department_name || 'Khoa Cơ khí - Xây dựng'}
               </h1>
 
-              <span aria-hidden="true" className="my-4 h-1 w-14 rounded-full bg-[#f7fcca]/85 shadow-sm" />
+              <span aria-hidden="true" className="my-3 h-1 w-14 rounded-full bg-[#f7fcca]/85 shadow-sm sm:my-4" />
 
-              <p className="text-balance text-lg font-extrabold uppercase leading-snug tracking-[0.03em] text-[#f7fcca] drop-shadow-[0_2px_8px_rgba(0,0,0,0.2)] sm:text-[1.32rem]">
+              <p className="text-balance text-base font-extrabold uppercase leading-snug tracking-[0.03em] text-[#f7fcca] drop-shadow-[0_2px_8px_rgba(0,0,0,0.2)] sm:text-[1.32rem]">
                 {branding?.app_name || 'Theo dõi điểm danh và chuyên cần của sinh viên'}
               </p>
 
-              <p className="mt-4 max-w-[360px] text-balance text-sm leading-relaxed text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.16)] sm:text-[15px]">
+              <p className="mt-3 max-w-[360px] text-balance text-xs leading-relaxed text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.16)] sm:mt-4 sm:text-[15px]">
                 {branding?.login_intro || 'Chào mừng quay trở lại! Hệ thống hỗ trợ quản lý buổi học, điểm danh, điểm tác phong và kết quả kiểm tra trực tuyến.'}
               </p>
             </div>
@@ -235,9 +214,9 @@ export default function Login() {
         </aside>
 
         {/* Cột phải — Biểu mẫu đăng nhập */}
-        <main className="flex flex-col justify-center bg-white px-7 py-10 sm:px-10 sm:py-12 lg:px-11">
-          <div className="mx-auto w-full max-w-[330px]">
-            <h2 className="text-[2rem] font-extrabold tracking-tight text-gray-800">
+        <main className="flex flex-col justify-center bg-white px-5 py-8 sm:px-10 sm:py-12 lg:px-11">
+          <div className="mx-auto w-full max-w-[360px] lg:max-w-[330px]">
+            <h2 className="text-2xl font-extrabold tracking-tight text-gray-800 sm:text-[2rem]">
               Đăng nhập
             </h2>
 
@@ -390,7 +369,7 @@ export default function Login() {
         </main>
       </div>
 
-      <footer className="relative z-10 mt-6 rounded-full bg-white/75 px-5 py-2 text-center text-xs font-semibold tracking-wide text-slate-600 shadow-xs backdrop-blur-[2px] sm:text-sm">
+      <footer className="relative z-10 mt-5 max-w-full rounded-2xl bg-white/80 px-4 py-2 text-center text-xs font-semibold tracking-wide text-slate-600 shadow-xs backdrop-blur-[2px] sm:mt-6 sm:rounded-full sm:px-5 sm:text-sm">
         KHOA CƠ KHÍ - XÂY DỰNG THUỘC TRƯỜNG CAO ĐẲNG AN GIANG 2026
       </footer>
     </div>

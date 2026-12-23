@@ -104,7 +104,7 @@ export default function ImportStudentsModal({ open, onClose, classId, createClas
       {createClass && (
         <div className="mb-4 rounded-xl border border-green-200 bg-green-50/60 p-3">
           <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-green-800"><BookPlus className="size-4" /> Thông tin lớp mới</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field label="Mã lớp" required className="mb-0">
               <Input placeholder="VD: OT3303" value={cls.id} onChange={(e) => setCls({ ...cls, id: e.target.value.toUpperCase().replace(/\s+/g, '') })} />
             </Field>
@@ -160,7 +160,7 @@ export default function ImportStudentsModal({ open, onClose, classId, createClas
           )}
 
           <div className="scrollbar-thin max-h-[45vh] overflow-auto rounded-xl border border-gray-200">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[540px] text-sm">
               <thead className="sticky top-0"><tr className="bg-green-50 text-xs font-semibold text-green-800">
                 <th className="w-10 px-2 py-2">#</th>
                 <th className="px-2 py-2 text-left">Mã SV *</th>

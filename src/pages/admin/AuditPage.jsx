@@ -34,7 +34,7 @@ export default function AuditPage() {
           : rows.length === 0 ? <EmptyState icon={History} title="Chưa có hoạt động" />
             : (
               <div className="scrollbar-thin max-h-[70vh] overflow-auto">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[580px] text-sm">
                   <thead className="sticky top-0"><tr className="bg-green-50 text-xs font-semibold text-green-800">
                     <th className="px-4 py-2.5 text-left">Thời gian</th>
                     <th className="px-3 py-2.5 text-left">Người dùng</th>

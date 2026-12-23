@@ -98,14 +98,14 @@ export default function ClassesPage({ onOpenClass }) {
           ? `Toàn bộ ${rows.length} lớp trong khoa và giáo viên phụ trách`
           : 'Các lớp bạn đang giảng dạy'}
         actions={
-          <>
-            <div className="relative">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative w-full sm:w-60">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-              <Input placeholder="Tìm lớp, môn học…" value={q} onChange={(e) => setQ(e.target.value)} className="w-60 pl-9" />
+              <Input placeholder="Tìm lớp, môn học…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full pl-9" />
             </div>
-            <Button variant="outline" onClick={() => setEmptyOpen(true)}><Plus /> Lớp trống</Button>
-            <Button onClick={() => setImportOpen(true)}><FileUp /> Tạo lớp bằng file</Button>
-          </>
+            <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setEmptyOpen(true)}><Plus /> Lớp trống</Button>
+            <Button className="flex-1 sm:flex-none" onClick={() => setImportOpen(true)}><FileUp /> Tạo lớp bằng file</Button>
+          </div>
         }
       />
 
@@ -234,14 +234,14 @@ function CreateClassModal({ open, onClose, onCreated }) {
         <Button onClick={submit} disabled={busy || !id || !name}>{busy ? <Loader2 className="animate-spin" /> : <Plus />} Tạo lớp</Button>
       </>}>
       {err && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{err}</p>}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Mã lớp" required className="mb-0">
           <Input placeholder="VD: OT3302" value={id} onChange={(e) => setId(e.target.value.toUpperCase())} />
         </Field>
         <Field label="Tên lớp" required className="mb-0">
           <Input placeholder="VD: CK24 OT 3302" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Môn học" className="col-span-2 mb-0">
+        <Field label="Môn học" className="mb-0 sm:col-span-2">
           <Input placeholder="VD: Công nghệ Chế tạo máy" value={subject} onChange={(e) => setSubject(e.target.value)} />
         </Field>
         <Field label="Học kỳ" className="mb-0">
@@ -305,7 +305,7 @@ function ClassCard({ c, isAdmin, checked, onToggle, onOpen }) {
           {c.teacher && <Badge variant="outline">GV: {c.teacher}</Badge>}
         </div>
 
-        <div className="mt-auto flex items-center justify-between border-t border-gray-100 pt-2.5 text-xs text-gray-500">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-gray-100 pt-2.5 text-xs text-gray-500">
           <span>{c.semester || '—'}</span>
           <span className="tabular">{c.schedule}</span>
         </div>

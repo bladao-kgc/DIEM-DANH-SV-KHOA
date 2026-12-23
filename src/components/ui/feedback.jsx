@@ -9,21 +9,21 @@ export function Modal({ open, onClose, title, description, children, footer, wid
   if (!open) return null;
   const widths = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-gray-900/45 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-gray-900/45 p-2.5 backdrop-blur-[2px] sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div role="dialog" aria-modal="true" aria-label={title}
-        className={cn('animate-fade flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl', widths[width], className)}>
-        <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4">
-          <div>
+        className={cn('animate-fade flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl', widths[width], className)}>
+        <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="min-w-0">
             <h2 className="text-base font-bold text-gray-900">{title}</h2>
             {description && <p className="mt-0.5 text-xs text-gray-500">{description}</p>}
           </div>
           <button onClick={onClose} aria-label="Đóng"
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
+            className="shrink-0 rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
             <X className="size-4" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-gray-100 px-5 py-3">{footer}</div>}
+        <div className="overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-gray-100 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">{footer}</div>}
       </div>
     </div>
   );
@@ -45,7 +45,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastCtx.Provider value={toast}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[100] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2" role="status" aria-live="polite">
+      <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 z-[100] flex flex-col gap-2 sm:bottom-4 sm:left-auto sm:right-4 sm:w-[380px]" role="status" aria-live="polite">
         {items.map((t) => {
           const Icon = t.kind === 'error' ? XCircle : t.kind === 'warn' ? AlertTriangle : CheckCircle2;
           return (
@@ -85,16 +85,16 @@ export function ConfirmDialog({ open, title, message, confirmText = 'Xác nhận
 /* ============ Tabs ============ */
 export function Tabs({ value, onChange, items, className }) {
   return (
-    <div className={cn('flex flex-wrap gap-1 border-b border-gray-200', className)} role="tablist">
+    <div className={cn('no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto border-b border-gray-200', className)} role="tablist">
       {items.map((t) => {
         const active = t.value === value;
         const Icon = t.icon;
         return (
           <button key={t.value} role="tab" aria-selected={active} onClick={() => onChange(t.value)}
-            className={cn('-mb-px inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-semibold transition-colors',
+            className={cn('-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors sm:px-3.5 sm:text-sm',
               active ? 'border-green-600 text-green-700' : 'border-transparent text-gray-500 hover:text-green-700')}>
-            {Icon && <Icon className="size-4" />}
-            {t.label}
+            {Icon && <Icon className="size-4 shrink-0" />}
+            <span>{t.label}</span>
             {t.badge != null && <span className="ml-0.5 rounded-full bg-gray-100 px-1.5 text-[11px] tabular text-gray-600">{t.badge}</span>}
           </button>
         );

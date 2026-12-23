@@ -117,7 +117,7 @@ export default function ExamsTab({ data, reload }) {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-green-50">
-                  <th className="sticky left-0 z-20 min-w-[210px] bg-green-50 px-4 py-3 text-left text-xs font-bold text-green-800">Sinh viên</th>
+                  <th className="sticky left-0 z-20 min-w-[140px] max-w-[175px] bg-green-50 px-3 py-3 text-left text-xs font-bold text-green-800 sm:min-w-[210px] sm:max-w-none sm:px-4">Sinh viên</th>
                   {exams.map((ex) => (
                     <th key={ex.id} className="min-w-[110px] border-l border-green-200 px-2 py-2 text-center align-top">
                       <div className="text-xs font-bold text-green-800">{ex.name}</div>
@@ -135,8 +135,8 @@ export default function ExamsTab({ data, reload }) {
                   const stats = data.stats[st.id] || {};
                   return (
                     <tr key={st.id} className="border-t border-gray-100 hover:bg-green-50/30">
-                      <td className="sticky left-0 z-10 bg-white px-4 py-2">
-                        <div className="font-semibold text-gray-900">{st.full_name}</div>
+                      <td className="sticky left-0 z-10 max-w-[175px] bg-white px-3 py-2 sm:max-w-none sm:px-4">
+                        <div className="truncate font-semibold text-gray-900">{st.full_name}</div>
                         <div className="tabular text-[11px] text-gray-400">{st.id}</div>
                       </td>
                       {exams.map((ex) => (
