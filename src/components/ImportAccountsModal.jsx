@@ -166,7 +166,7 @@ export default function ImportAccountsModal({ open, onClose, onDone, classes = [
         body: { accounts, defaultRole, defaultPassword },
       });
       setResult(res);
-      toast(`Đã cấp ${res.created} tài khoản mới${res.skipped ? ` (bỏ qua ${res.skipped})` : ''}`);
+      toast(`Đã cấp ${res.created} mới${res.linked ? `, gán thêm lớp cho ${res.linked} TK có sẵn` : ''}${res.skipped ? ` (bỏ qua ${res.skipped})` : ''}`);
       await onDone?.();
     } catch (err) {
       toast(err.message, 'error');
@@ -272,6 +272,7 @@ export default function ImportAccountsModal({ open, onClose, onDone, classes = [
             <p className="flex items-center gap-1.5 font-semibold text-green-900">
               <CheckCircle2 className="size-4 text-green-600" />
               Đã cấp thành công {result.created} tài khoản mới
+              {result.linked > 0 ? ` · đã thêm lớp vào ${result.linked} tài khoản SV có sẵn` : ''}
               {result.skipped > 0 ? ` · bỏ qua ${result.skipped} dòng` : ''}.
             </p>
             {result.errors?.length > 0 && (

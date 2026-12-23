@@ -177,7 +177,7 @@ export default function Login() {
   const preset = ROLE_PRESETS[role];
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#f4f8fc] p-4 sm:p-8 lg:p-12">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[#f4f8fc] px-4 pt-6 pb-4 sm:px-8 sm:pt-10 sm:pb-6 lg:px-12">
       {/* Họa tiết nền ngoài khung thẻ giống mẫu */}
       <svg
         aria-hidden="true"
@@ -389,6 +389,10 @@ export default function Login() {
           </div>
         </main>
       </div>
+
+      <footer className="relative z-10 mt-6 rounded-full bg-white/75 px-5 py-2 text-center text-xs font-semibold tracking-wide text-slate-600 shadow-xs backdrop-blur-[2px] sm:text-sm">
+        KHOA CƠ KHÍ - XÂY DỰNG THUỘC TRƯỜNG CAO ĐẲNG AN GIANG 2026
+      </footer>
     </div>
   );
 }

@@ -295,6 +295,13 @@ function examTypesConfig() {
   ];
 }
 
+/* Tìm sinh viên theo mã SV (không phân biệt hoa/thường để luôn gộp về cùng 1 tài khoản) */
+function findStudentById(rawId) {
+  const sid = String(rawId || '').trim();
+  if (!sid) return null;
+  return q1('SELECT * FROM students WHERE id=? COLLATE NOCASE', sid);
+}
+
 /* Ngày hôm nay theo múi giờ Việt Nam (YYYY-MM-DD) */
 function todayVN() {
   try {
@@ -634,7 +641,7 @@ route('POST', '/api/admin/accounts/bulk-create', async ({ user, body }) => {
     if (/student|sinh viên|sinh vien|học viên|hoc vien|\bsv\b/.test(s)) return 'student';
     return defRole;
   };
-  let created = 0, skipped = 0;
+  let created = 0, linked = 0, skipped = 0;
   const errors = [];
   db.exec('BEGIN');
   try {
@@ -644,25 +651,55 @@ route('POST', '/api/admin/accounts/bulk-create', async ({ user, body }) => {
       const fullName = String(it.full_name || '').trim();
       const role = mapRole(it.role);
       const pw = it.password && String(it.password).trim() ? String(it.password).trim() : defPwRaw;
-      const studentId = role === 'student' ? String(it.student_id || username).trim() : null;
+      const rawStudentId = role === 'student' ? String(it.student_id || username).trim() : null;
       const classId = it.class_id ? String(it.class_id).trim().toUpperCase() : '';
       if (!username || !fullName) { skipped++; errors.push(`Dòng ${i + 1}: thiếu tên đăng nhập hoặc họ tên`); continue; }
-      if (pw.length < 6) { skipped++; errors.push(`${username}: mật khẩu dưới 6 ký tự`); continue; }
-      if (q1('SELECT 1 AS x FROM users WHERE username=?', username)) { skipped++; errors.push(`${username}: tên đăng nhập đã tồn tại`); continue; }
+
       if (role === 'student') {
-        if (q1('SELECT 1 AS x FROM users WHERE student_id=?', studentId)) { skipped++; errors.push(`${username}: mã SV đã có tài khoản`); continue; }
-        const clsExists = classId && q1('SELECT id FROM classes WHERE id=?', classId);
-        run('INSERT OR IGNORE INTO students(id,full_name,class_code) VALUES(?,?,?)', studentId, fullName, clsExists ? classId : 'CHUA_XEP_LOP');
-        if (clsExists) run('INSERT OR IGNORE INTO enrollments(student_id,class_id) VALUES(?,?)', studentId, classId);
+        const existingStudent = findStudentById(rawStudentId);
+        const studentId = existingStudent ? existingStudent.id : rawStudentId;
+        const existingAcc = q1('SELECT * FROM users WHERE student_id=? COLLATE NOCASE', studentId)
+          || q1('SELECT * FROM users WHERE username=? COLLATE NOCASE', username);
+        const clsExists = classId && q1('SELECT id FROM classes WHERE id=? COLLATE NOCASE', classId);
+        const canonicalClassId = clsExists ? clsExists.id : '';
+
+        // Nếu tài khoản SV đã tồn tại → giữ nguyên tài khoản, tự động thêm môn/lớp mới vào tài khoản đó
+        if (existingAcc && existingAcc.role === 'student') {
+          const targetSid = existingAcc.student_id || studentId;
+          if (!findStudentById(targetSid)) {
+            run('INSERT OR IGNORE INTO students(id,full_name,class_code) VALUES(?,?,?)', targetSid, fullName, canonicalClassId || 'CHUA_XEP_LOP');
+          }
+          if (canonicalClassId) {
+            const enr = run('INSERT OR IGNORE INTO enrollments(student_id,class_id) VALUES(?,?)', targetSid, canonicalClassId);
+            if (enr.changes) { linked++; continue; }
+            skipped++; errors.push(`${targetSid}: đã có tài khoản và đã thuộc lớp ${canonicalClassId}`);
+            continue;
+          }
+          skipped++; errors.push(`${targetSid}: đã có tài khoản (chưa chọn lớp mới để thêm)`);
+          continue;
+        }
+        if (existingAcc) { skipped++; errors.push(`${username}: tên đăng nhập đã tồn tại`); continue; }
+        if (pw.length < 6) { skipped++; errors.push(`${username}: mật khẩu dưới 6 ký tự`); continue; }
+        if (!existingStudent) {
+          run('INSERT OR IGNORE INTO students(id,full_name,class_code) VALUES(?,?,?)', studentId, fullName, canonicalClassId || 'CHUA_XEP_LOP');
+        }
+        if (canonicalClassId) run('INSERT OR IGNORE INTO enrollments(student_id,class_id) VALUES(?,?)', studentId, canonicalClassId);
+        run('INSERT INTO users(username,password_hash,role,full_name,student_id) VALUES(?,?,?,?,?)',
+          existingStudent ? existingStudent.id : username, hashPassword(pw), 'student', fullName, studentId);
+        created++;
+        continue;
       }
+
+      if (pw.length < 6) { skipped++; errors.push(`${username}: mật khẩu dưới 6 ký tự`); continue; }
+      if (q1('SELECT 1 AS x FROM users WHERE username=? COLLATE NOCASE', username)) { skipped++; errors.push(`${username}: tên đăng nhập đã tồn tại`); continue; }
       run('INSERT INTO users(username,password_hash,role,full_name,student_id) VALUES(?,?,?,?,?)',
-        username, hashPassword(pw), role, fullName, studentId);
+        username, hashPassword(pw), role, fullName, null);
       created++;
     }
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
-  audit(user.id, 'bulk_create_accounts', `${created} tạo mới`, skipped ? `Bỏ qua ${skipped}` : null);
-  return { ok: true, created, skipped, errors, defaultPassword: defPwRaw };
+  audit(user.id, 'bulk_create_accounts', `${created} tạo mới, ${linked} gán thêm lớp`, skipped ? `Bỏ qua ${skipped}` : null);
+  return { ok: true, created, linked, skipped, errors, defaultPassword: defPwRaw };
 });
 
 route('GET', '/api/admin/teachers', async ({ user }) => {
@@ -822,18 +859,19 @@ route('POST', '/api/classes/import', async ({ user, body }) => {
   assert(list.length <= 500, 'Tối đa 500 sinh viên mỗi lần nhập');
 
   const tid = user.role === 'teacher' ? user.id : null;
-  let inserted = 0, updated = 0, skipped = 0;
+  let inserted = 0, updated = 0, linked = 0, skipped = 0;
   const errors = [];
   db.exec('BEGIN');
   try {
     run('INSERT INTO classes(id,name,subject,semester,schedule,credit,teacher_id) VALUES(?,?,?,?,?,?,?)',
       cid, String(name).trim(), subject || null, semester || null, schedule || null, Number(credit) || 0, tid);
     for (const it of list) {
-      const sid = String(it?.id ?? '').trim();
+      const rawSid = String(it?.id ?? '').trim();
       const fullName = String(it?.full_name ?? '').trim();
       const dob = /^\d{4}-\d{2}-\d{2}$/.test(it?.dob || '') ? it.dob : null;
-      if (!sid || !fullName) { skipped++; errors.push({ id: sid, reason: 'Thiếu mã SV hoặc họ tên' }); continue; }
-      const exists = q1('SELECT id FROM students WHERE id=?', sid);
+      if (!rawSid || !fullName) { skipped++; errors.push({ id: rawSid, reason: 'Thiếu mã SV hoặc họ tên' }); continue; }
+      const exists = findStudentById(rawSid);
+      const sid = exists ? exists.id : rawSid;
       if (exists) {
         run('UPDATE students SET full_name=?, dob=COALESCE(?, dob) WHERE id=?', fullName, dob, sid);
         updated++;
@@ -842,7 +880,10 @@ route('POST', '/api/classes/import', async ({ user, body }) => {
         inserted++;
       }
       run('INSERT OR IGNORE INTO enrollments(student_id,class_id) VALUES(?,?)', sid, cid);
-      if (!q1('SELECT 1 AS x FROM users WHERE student_id=?', sid)) {
+      const existingAcc = q1('SELECT id FROM users WHERE student_id=? COLLATE NOCASE', sid);
+      if (existingAcc) {
+        linked++;
+      } else {
         run(`INSERT OR IGNORE INTO users(username,password_hash,role,full_name,student_id) VALUES(?,?,'student',?,?)`,
           sid, STUDENT_HASH, fullName, sid);
       }
@@ -850,8 +891,8 @@ route('POST', '/api/classes/import', async ({ user, body }) => {
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 
-  audit(user.id, 'create_class', cid, `${name} • ${inserted + updated} SV từ file`);
-  return { ok: true, id: cid, inserted, updated, skipped, errors, defaultPassword: process.env.STUDENT_PASSWORD || '123456' };
+  audit(user.id, 'create_class', cid, `${name} • ${inserted + updated} SV từ file (${linked} gán thêm vào TK có sẵn)`);
+  return { ok: true, id: cid, inserted, updated, linked, skipped, errors, defaultPassword: process.env.STUDENT_PASSWORD || '123456' };
 });
 
 /* Tạo lớp học mới (giáo viên tự tạo lớp của mình; admin tạo và gán giáo viên) */
@@ -1246,14 +1287,23 @@ route('POST', '/api/classes/:id/students', async ({ user, params, body }) => {
   assert(canAccessClass(user, params.id), 'Không có quyền', 403);
   const { id, full_name, dob } = body || {};
   assert(id && full_name, 'Nhập mã SV và họ tên');
-  if (!q1('SELECT 1 AS x FROM students WHERE id=?', String(id).trim())) {
-    run('INSERT INTO students(id,full_name,dob,class_code) VALUES(?,?,?,?)', String(id).trim(), String(full_name).trim(), dob || null, params.id);
+  const rawId = String(id).trim();
+  const fullName = String(full_name).trim();
+  const exists = findStudentById(rawId);
+  const sid = exists ? exists.id : rawId;
+  if (!exists) {
+    run('INSERT INTO students(id,full_name,dob,class_code) VALUES(?,?,?,?)', sid, fullName, dob || null, params.id);
+  } else {
+    run('UPDATE students SET full_name=?, dob=COALESCE(?, dob) WHERE id=?', fullName, dob || null, sid);
   }
-  run('INSERT OR IGNORE INTO enrollments(student_id,class_id) VALUES(?,?)', String(id).trim(), params.id);
-  run(`INSERT OR IGNORE INTO users(username,password_hash,role,full_name,student_id) VALUES(?,?,'student',?,?)`,
-    String(id).trim(), STUDENT_HASH, String(full_name).trim(), String(id).trim());
-  audit(user.id, 'add_student', params.id, id);
-  return { ok: true };
+  run('INSERT OR IGNORE INTO enrollments(student_id,class_id) VALUES(?,?)', sid, params.id);
+  const existingAcc = q1('SELECT id FROM users WHERE student_id=? COLLATE NOCASE', sid);
+  if (!existingAcc) {
+    run(`INSERT OR IGNORE INTO users(username,password_hash,role,full_name,student_id) VALUES(?,?,'student',?,?)`,
+      sid, STUDENT_HASH, fullName, sid);
+  }
+  audit(user.id, 'add_student', params.id, sid + (existingAcc ? ' (gán thêm vào TK có sẵn)' : ''));
+  return { ok: true, student_id: sid, linked: Boolean(existingAcc) };
 });
 
 /* Nhập danh sách sinh viên hàng loạt từ file (Excel/CSV/TXT đã phân tích ở client) */
@@ -1264,40 +1314,41 @@ route('POST', '/api/classes/:id/students/bulk', async ({ user, params, body }) =
   assert(list.length > 0, 'Danh sách trống');
   assert(list.length <= 500, 'Tối đa 500 sinh viên mỗi lần nhập');
   const defPw = process.env.STUDENT_PASSWORD || '123456';
-  let inserted = 0, updated = 0, skipped = 0;
+  let inserted = 0, updated = 0, linked = 0, skipped = 0;
   const errors = [];
-  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
   db.exec('BEGIN');
   try {
     for (const it of list) {
-      const id = String(it?.id ?? '').trim();
+      const rawId = String(it?.id ?? '').trim();
       const name = String(it?.full_name ?? '').trim();
       const dob = /^\d{4}-\d{2}-\d{2}$/.test(it?.dob || '') ? it.dob : null;
-      if (!id || !name) { skipped++; errors.push({ id, reason: 'Thiếu mã SV hoặc họ tên' }); continue; }
-      const exists = q1('SELECT id, full_name, dob FROM students WHERE id=?', id);
+      if (!rawId || !name) { skipped++; errors.push({ id: rawId, reason: 'Thiếu mã SV hoặc họ tên' }); continue; }
+      const exists = findStudentById(rawId);
+      const id = exists ? exists.id : rawId;
       if (exists) {
         if (exists.full_name !== name || (dob && exists.dob !== dob)) {
           run('UPDATE students SET full_name=?, dob=COALESCE(?, dob), class_code=COALESCE(class_code, ?) WHERE id=?', name, dob, params.id, id);
-          updated++;
-        } else updated++;
+        }
+        updated++;
       } else {
         run('INSERT INTO students(id,full_name,dob,class_code) VALUES(?,?,?,?)', id, name, dob, params.id);
         inserted++;
       }
       // ghi danh vào lớp nếu chưa có
       run('INSERT OR IGNORE INTO enrollments(student_id,class_id) VALUES(?,?)', id, params.id);
-      // cấp tài khoản đăng nhập cho sinh viên nếu chưa có
-      if (!q1('SELECT 1 AS x FROM users WHERE student_id=?', id)) {
+      // nếu SV đã có tài khoản thì giữ nguyên và gán môn học mới vào tài khoản đó
+      if (q1('SELECT 1 AS x FROM users WHERE student_id=? COLLATE NOCASE', id)) {
+        run(`UPDATE users SET full_name=? WHERE student_id=? COLLATE NOCASE`, name, id);
+        linked++;
+      } else {
         run(`INSERT OR IGNORE INTO users(username,password_hash,role,full_name,student_id) VALUES(?,?,'student',?,?)`,
           id, STUDENT_HASH, name, id);
-      } else {
-        run(`UPDATE users SET full_name=? WHERE student_id=?`, name, id);
       }
     }
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
-  audit(user.id, 'import_students', params.id, `${inserted} mới, ${updated} cập nhật, ${skipped} bỏ qua`);
-  return { ok: true, inserted, updated, skipped, errors, defaultPassword: defPw };
+  audit(user.id, 'import_students', params.id, `${inserted} mới, ${updated} cập nhật, ${linked} gán thêm vào TK có sẵn, ${skipped} bỏ qua`);
+  return { ok: true, inserted, updated, linked, skipped, errors, defaultPassword: defPw };
 });
 
 route('DELETE', '/api/classes/:classId/students/:studentId', async ({ user, params }) => {

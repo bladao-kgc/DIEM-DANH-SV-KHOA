@@ -146,7 +146,7 @@ export default function AppShell({ page, onNavigate, children }) {
         </div>
       </aside>
 
-      <div className="min-w-0">
+      <div className="flex min-h-dvh min-w-0 flex-col">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-gray-200 bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
           <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-gray-600 hover:bg-green-50" aria-label="Mở menu">
             <Menu className="size-5" />
@@ -155,7 +155,11 @@ export default function AppShell({ page, onNavigate, children }) {
           <span className="ml-auto grid size-8 place-items-center rounded-full bg-green-100 text-[11px] font-bold text-green-800">{initials(user.full_name)}</span>
         </header>
 
-        <main className="mx-auto w-full max-w-[1500px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">{children}</main>
+        <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">{children}</main>
+
+        <footer className="border-t border-gray-100 px-4 py-4 text-center text-xs font-semibold tracking-wide text-gray-500 sm:text-sm">
+          KHOA CƠ KHÍ - XÂY DỰNG THUỘC TRƯỜNG CAO ĐẲNG AN GIANG 2026
+        </footer>
       </div>
 
       <ChangePassword open={pwOpen} onClose={() => setPwOpen(false)} />
